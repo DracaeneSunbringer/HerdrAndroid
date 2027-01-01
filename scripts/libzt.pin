@@ -1,0 +1,4 @@
+# Pinned zerotier/libzt source revision used by zerotier-android/src/main/cpp/CMakeLists.txt.
+# Always pin an exact 40-character commit SHA (never a floating branch name).
+LIBZT_REPO="https://github.com/zerotier/libzt.git"
+LIBZT_COMMIT="a707ea6ae0910efdc1125d04758c411e2e9ea4f9"

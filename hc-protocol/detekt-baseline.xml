@@ -1,0 +1,108 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>CyclomaticComplexMethod:HcLiveTerminalSession.kt$HcLiveTerminalSession.Companion$fun encodeRawSpecialKey(keyName: String): ByteArray?</ID>
+    <ID>LongMethod:TranscriptProtocolModels.kt$TranscriptWireJson$private fun parseEvents(arr: JSONArray?): List&lt;TranscriptRawEvent&gt;</ID>
+    <ID>LoopWithTooManyJumpStatements:HcLiveTerminalSession.kt$HcLiveTerminalSession$while</ID>
+    <ID>LoopWithTooManyJumpStatements:TranscriptProtocolModels.kt$TranscriptWireJson$for</ID>
+    <ID>MagicNumber:HcFrameCodec.kt$HcFrameCodec$255</ID>
+    <ID>MagicNumber:HcFrameCodec.kt$HcFrameCodec$3</ID>
+    <ID>MagicNumber:HcFrameCodec.kt$HcFrameCodec$4</ID>
+    <ID>MagicNumber:HcFrameCodec.kt$HcFrameCodec$5</ID>
+    <ID>MagicNumber:HcFrameCodec.kt$HcFrameCodec$65535</ID>
+    <ID>MagicNumber:HcFrameCodec.kt$HcFrameCodec$8</ID>
+    <ID>MagicNumber:HcFramedClient.kt$HcFramedClient$15_000</ID>
+    <ID>MagicNumber:HcFramedClient.kt$HcFramedClient$2000</ID>
+    <ID>MagicNumber:HcFramedClient.kt$HcFramedClient$3</ID>
+    <ID>MagicNumber:HcFramedClient.kt$HcFramedClient$65535</ID>
+    <ID>MagicNumber:HcFramedClient.kt$HcFramedClient$65_000</ID>
+    <ID>MagicNumber:HcFramedClient.kt$HcFramedClient.Companion$10</ID>
+    <ID>MagicNumber:HcFramedClient.kt$HcIncomingStream$1024</ID>
+    <ID>MagicNumber:HcFramedClient.kt$HcIncomingStream$16_384</ID>
+    <ID>MagicNumber:HcJson.kt$HcJson$120</ID>
+    <ID>MagicNumber:HcJson.kt$HcJson$32000</ID>
+    <ID>MagicNumber:HcJson.kt$HcJson$40</ID>
+    <ID>MagicNumber:HcJson.kt$HcJson$65535</ID>
+    <ID>MagicNumber:HcJson.kt$HcRpcException$32000</ID>
+    <ID>MagicNumber:HcLiveTerminalSession.kt$HcLiveTerminalSession$1000</ID>
+    <ID>MagicNumber:HcLiveTerminalSession.kt$HcLiveTerminalSession$120</ID>
+    <ID>MagicNumber:HcLiveTerminalSession.kt$HcLiveTerminalSession$1200</ID>
+    <ID>MagicNumber:HcLiveTerminalSession.kt$HcLiveTerminalSession$13</ID>
+    <ID>MagicNumber:HcLiveTerminalSession.kt$HcLiveTerminalSession$140</ID>
+    <ID>MagicNumber:HcLiveTerminalSession.kt$HcLiveTerminalSession$15</ID>
+    <ID>MagicNumber:HcLiveTerminalSession.kt$HcLiveTerminalSession$160</ID>
+    <ID>MagicNumber:HcLiveTerminalSession.kt$HcLiveTerminalSession$180</ID>
+    <ID>MagicNumber:HcLiveTerminalSession.kt$HcLiveTerminalSession$1_000_000L</ID>
+    <ID>MagicNumber:HcLiveTerminalSession.kt$HcLiveTerminalSession$200</ID>
+    <ID>MagicNumber:HcLiveTerminalSession.kt$HcLiveTerminalSession$5</ID>
+    <ID>MagicNumber:HcLiveTerminalSession.kt$HcLiveTerminalSession$500</ID>
+    <ID>MagicNumber:HcLiveTerminalSession.kt$HcLiveTerminalSession.Companion$127</ID>
+    <ID>MagicNumber:HcLiveTerminalSession.kt$HcLiveTerminalSession.Companion$13</ID>
+    <ID>MagicNumber:HcLiveTerminalSession.kt$HcLiveTerminalSession.Companion$27</ID>
+    <ID>MagicNumber:HcLiveTerminalSession.kt$HcLiveTerminalSession.Companion$32</ID>
+    <ID>MagicNumber:HcLiveTerminalSession.kt$HcLiveTerminalSession.Companion$5</ID>
+    <ID>MagicNumber:HcLiveTerminalSession.kt$HcLiveTerminalSession.Companion$6</ID>
+    <ID>MagicNumber:HcLiveTerminalSession.kt$HcLiveTerminalSession.Companion$9</ID>
+    <ID>MaxLineLength:HcFrameCodecTest.kt$HcFrameCodecTest$assertArrayEquals(byteArrayOf(0x98.toByte(), 0xba.toByte(), 0xdc.toByte(), 0xfe.toByte(), 0, 2, 0, 0, 0, 0, -1), bytes)</ID>
+    <ID>MaxLineLength:HcFrameCodecTest.kt$HcFrameCodecTest$assertThrows(EOFException::class.java) { HcFrameCodec.read(ByteArrayInputStream(bytes.dropLast(1).toByteArray())) }</ID>
+    <ID>MaxLineLength:HcFrameCodecTest.kt$HcFrameCodecTest$assertThrows(HcProtocolException::class.java) { HcFrameCodec.encode(HcFrame(1, HcFrameKind.CREDIT, byteArrayOf(1))) }</ID>
+    <ID>MaxLineLength:HcFrameCodecTest.kt$HcFrameCodecTest$assertThrows(HcProtocolException::class.java) { HcFrameCodec.encode(HcFrame(1, HcFrameKind.FOCUS, byteArrayOf(2))) }</ID>
+    <ID>MaxLineLength:HcFramedClient.kt$HcFramedClient$?:</ID>
+    <ID>MaxLineLength:HcFramedClient.kt$HcFramedClient$if (channel !in 1..HcFrameCodec.MAX_CHANNEL) throw HcProtocolException("HC attach returned an invalid stream channel")</ID>
+    <ID>MaxLineLength:HcFramedClient.kt$HcFramedClient$if (response.optLong("id", -1) != request.getLong("id")) throw HcProtocolException("HC hello response id mismatch")</ID>
+    <ID>MaxLineLength:HcFramedClient.kt$HcFramedClient$if (streams.putIfAbsent(channel, stream) != null) throw HcProtocolException("HC reused an open stream channel")</ID>
+    <ID>MaxLineLength:HcFramedClient.kt$HcFramedClient$private val scope = CoroutineScope(parentScope.coroutineContext + SupervisorJob(parentScope.coroutineContext[Job]) + Dispatchers.IO)</ID>
+    <ID>MaxLineLength:HcFramedClient.kt$HcFramedClient$request("terminal.send", terminalParams(address).put("text", text).put("force", force).put("wait", false), 65_000)</ID>
+    <ID>MaxLineLength:HcFramedClient.kt$HcFramedClient$suspend fun getTerminal(address: String): TerminalSummary</ID>
+    <ID>MaxLineLength:HcFramedClient.kt$HcFramedClient$writeFrame(HcFrame(0, HcFrameKind.DATA, HcJson.request(id, method, params).toString().toByteArray(Charsets.UTF_8)))</ID>
+    <ID>MaxLineLength:HcFramedClientTest.kt$HcFramedClientTest$assertEquals(1, peer.frames.count { it.channel == 0L &amp;&amp; JSONObject(it.payload.toString(Charsets.UTF_8)).optString("method") == "slow" })</ID>
+    <ID>MaxLineLength:HcFramedClientTest.kt$HcFramedClientTest$assertFalse(peer.frames.filter { it.channel == 0L }.any { it.payload.toString(Charsets.UTF_8).contains("terminal.kill") })</ID>
+    <ID>MaxLineLength:HcFramedClientTest.kt$HcFramedClientTest$catch (error: HcRpcException) { assertEquals("blocked", error.kind); assertEquals("do not force", error.hint) }</ID>
+    <ID>MaxLineLength:HcFramedClientTest.kt$HcFramedClientTest$peer</ID>
+    <ID>MaxLineLength:HcFramedClientTest.kt$HcFramedClientTest$val methods = peer.frames.filter { it.channel == 0L }.map { JSONObject(it.payload.toString(Charsets.UTF_8)) }</ID>
+    <ID>MaxLineLength:HcJson.kt$HcJson$"unsupported_generation"</ID>
+    <ID>MaxLineLength:HcJson.kt$HcJson$return HcHelloInfo(generation, result.optString("version"), coreId, core.optString("name"), strings(result.optJSONArray("features")))</ID>
+    <ID>MaxLineLength:HcJson.kt$HcJson$val items = result.optJSONArray("terminals") ?: throw HcProtocolException("HC terminal.list has no terminals array")</ID>
+    <ID>MaxLineLength:HcJsonTest.kt$HcJsonTest$"""{"ok":true,"id":1,"found":true,"agent":"agy","sessionId":"uuid-1","path":"C:\\logs\\transcript_full.jsonl","fileSize":4096}"""</ID>
+    <ID>MaxLineLength:HcJsonTest.kt$HcJsonTest$val response = JSONObject("""{"jsonrpc":"2.0","id":5,"error":{"code":-32000,"message":"busy","data":{"kind":"blocked","hint":"ask first"}}}""")</ID>
+    <ID>MaxLineLength:HcTerminalInteractionTest.kt$HcTerminalInteractionTest$"terminal.attach" -&gt; peer.reply(request, JSONObject().put("channel", 41).put("terminal", terminal).put("resize_notifications", false))</ID>
+    <ID>MaxLineLength:HcTerminalInteractionTest.kt$HcTerminalInteractionTest$.</ID>
+    <ID>MaxLineLength:HcTerminalInteractionTest.kt$HcTerminalInteractionTest$assertEquals("\u001B[200~C:\\Users\\herdr\\AppData\\Local\\Temp\\herdr-drops\\t7\\a.png\u001B[201~", writes[0].payload.toString(Charsets.UTF_8))</ID>
+    <ID>MaxLineLength:HcTerminalInteractionTest.kt$HcTerminalInteractionTest$assertEquals("\u001B[200~C:\\Users\\herdr\\AppData\\Local\\Temp\\herdr-drops\\t7\\b.png\u001B[201~", writes[1].payload.toString(Charsets.UTF_8))</ID>
+    <ID>MaxLineLength:HcTerminalInteractionTest.kt$HcTerminalInteractionTest$assertTrue(runCatching { peer.client.readTerminal("linux-node/t7", lines = -1) }.exceptionOrNull() is IllegalArgumentException)</ID>
+    <ID>MaxLineLength:HcTerminalInteractionTest.kt$HcTerminalInteractionTest$frame.set(HistoryFrame(historyPrefix = "resized history", screenPrefix = "resized screen", cols = 100, rows = 30))</ID>
+    <ID>MaxLineLength:HcTerminalInteractionTest.kt$HcTerminalInteractionTest$if (request.optString("method") == "terminal.send") peer.error(request, "blocked") else ordinary(request)</ID>
+    <ID>MaxLineLength:HcTerminalInteractionTest.kt$HcTerminalInteractionTest$peer.reply(request, JSONObject().put("text", text).put("how", if (lines == 0 || current.screenOnly) "screen" else "history"))</ID>
+    <ID>MaxLineLength:HcTerminalInteractionTest.kt$HcTerminalInteractionTest$peer.reply(request, JSONObject().put("text", text).put("how", if (lines == 0) "screen" else "stitched"))</ID>
+    <ID>MaxLineLength:HcTerminalInteractionTest.kt$HcTerminalInteractionTest$peer.reply(request, ProtocolPeer.terminal().put("cols", 100).put("rows", if (count == 1) 44 else 30))</ID>
+    <ID>MaxLineLength:HcTerminalInteractionTest.kt$HcTerminalInteractionTest$val frame = AtomicReference(HistoryFrame(status = "idle", historyPrefix = "stitched hist", screenPrefix = "stitched scr"))</ID>
+    <ID>MaxLineLength:HcTerminalInteractionTest.kt$HcTerminalInteractionTest$val history = if (lines &gt; 0 &amp;&amp; !current.screenOnly) current.history().takeLast(lines) else emptyList()</ID>
+    <ID>MaxLineLength:HcTerminalInteractionTest.kt$HcTerminalInteractionTest$val terminal = ProtocolPeer.terminal().put("status", JSONObject().put("state", if (blocked) "blocked" else "idle"))</ID>
+    <ID>MaxLineLength:ProtocolPeer.kt$ProtocolPeer$send(HcFrame(0, 0, JSONObject().put("jsonrpc", "2.0").put("id", request.getLong("id")).put("error", error).toString().toByteArray()))</ID>
+    <ID>MaxLineLength:ProtocolPeer.kt$ProtocolPeer$val error = JSONObject().put("code", -32000).put("message", "refused").put("data", JSONObject().put("kind", kind).put("hint", "do not force"))</ID>
+    <ID>MaxLineLength:ProtocolPeer.kt$ProtocolPeer$val result = JSONObject("""{"generation":1,"version":"0.1.18","framed":true,"core":{"id":"core-id","name":"Windows"},"features":["framed","attach"]}""")</ID>
+    <ID>NestedBlockDepth:HcFramedClient.kt$HcFramedClient$private suspend fun readLoop()</ID>
+    <ID>ReturnCount:HcFramedClient.kt$HcIncomingStream$internal fun offer(frame: HcFrame): Boolean</ID>
+    <ID>ReturnCount:HcLiveTerminalSession.kt$HcLiveTerminalSession$override suspend fun refreshScreenNow(screenOnly: Boolean): Result&lt;String&gt;</ID>
+    <ID>ReturnCount:ProtocolPeer.kt$FeedInput$override fun read(): Int</ID>
+    <ID>ReturnCount:ProtocolPeer.kt$FeedInput$override fun read(b: ByteArray, off: Int, len: Int): Int</ID>
+    <ID>ReturnCount:TranscriptProtocolModels.kt$TranscriptWireJson$fun parseLocateResponse(jsonLine: String, fallbackKind: TranscriptAgentKind): TranscriptLocation?</ID>
+    <ID>ThrowsCount:HcFrameCodec.kt$HcFrameCodec$private fun validate(frame: HcFrame)</ID>
+    <ID>ThrowsCount:HcFramedClient.kt$HcFramedClient$suspend fun attach(address: String, mode: AttachMode, cols: Int, rows: Int): HcIncomingStream</ID>
+    <ID>ThrowsCount:HcJson.kt$HcJson$fun hello(result: JSONObject): HcHelloInfo</ID>
+    <ID>ThrowsCount:HcJson.kt$HcJson$fun result(response: JSONObject): JSONObject</ID>
+    <ID>TooGenericExceptionCaught:HcFramedClient.kt$HcFramedClient$error: Throwable</ID>
+    <ID>TooGenericExceptionCaught:HcFramedClient.kt$HcFramedClient.Companion$error: Exception</ID>
+    <ID>TooGenericExceptionCaught:HcLiveTerminalSession.kt$HcLiveTerminalSession$error: Exception</ID>
+    <ID>TooGenericExceptionCaught:TranscriptProtocolModels.kt$TranscriptWireJson$err: Exception</ID>
+    <ID>TooManyFunctions:HcFramedClient.kt$HcFramedClient : Closeable</ID>
+    <ID>TooManyFunctions:HcLiveTerminalSession.kt$HcLiveTerminalSession : TerminalSession</ID>
+    <ID>TooManyFunctions:HerdrProtocolContract.kt$TerminalSession</ID>
+    <ID>UnusedPrivateProperty:HcLiveTerminalSession.kt$HcLiveTerminalSession$attempt</ID>
+    <ID>WildcardImport:HcFrameCodecTest.kt$import org.junit.Assert.*</ID>
+    <ID>WildcardImport:HcFramedClientTest.kt$import org.junit.Assert.*</ID>
+    <ID>WildcardImport:HcJsonTest.kt$import org.junit.Assert.*</ID>
+    <ID>WildcardImport:HcTerminalInteractionTest.kt$import org.junit.Assert.*</ID>
+  </CurrentIssues>
+</SmellBaseline>

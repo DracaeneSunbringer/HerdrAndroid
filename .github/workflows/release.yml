@@ -1,0 +1,160 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release tag to publish (e.g. v0.5.3). Leave empty to build and verify without publishing a GitHub Release."
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Build, Sign & Publish Release APK
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Cache pinned libzt sources
+        uses: actions/cache@v4
+        with:
+          path: third_party/libzt
+          key: libzt-${{ hashFiles('scripts/libzt.pin') }}
+
+      - name: Fetch pinned libzt sources
+        run: ./scripts/fetch-libzt.sh
+
+      - name: Ensure Android SDK 35, NDK 28.2.13676358, and CMake 3.22.1
+        run: |
+          SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          yes | "${SDKMANAGER}" --licenses >/dev/null 2>&1 || true
+          "${SDKMANAGER}" \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
+            "ndk;28.2.13676358" \
+            "cmake;3.22.1"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Decode release keystore to temporary directory
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          for var in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [[ -z "${!var:-}" ]]; then
+              echo "ERROR: Missing required GitHub Actions secret: ${var}" >&2
+              exit 1
+            fi
+          done
+          KEYSTORE_PATH="${RUNNER_TEMP}/herdr-release.keystore"
+          printf '%s' "${ANDROID_KEYSTORE_BASE64}" | base64 --decode > "${KEYSTORE_PATH}"
+          chmod 600 "${KEYSTORE_PATH}"
+          echo "ANDROID_KEYSTORE_PATH=${KEYSTORE_PATH}" >> "${GITHUB_ENV}"
+
+      - name: Assemble signed release APK
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: ./gradlew :app:assembleRelease --console=plain
+
+      - name: Verify signed APK signature and generate SHA256SUMS.txt
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          SOURCE_APK="app/build/outputs/apk/release/app-release.apk"
+          if [[ ! -f "${SOURCE_APK}" ]]; then
+            echo "ERROR: Expected signed release APK not found at ${SOURCE_APK}" >&2
+            exit 1
+          fi
+
+          "${ANDROID_HOME}/build-tools/35.0.0/apksigner" verify --verbose "${SOURCE_APK}"
+
+          if [[ "${EVENT_NAME}" == "push" ]]; then
+            TAG_LABEL="${REF_NAME}"
+          elif [[ -n "${INPUT_RELEASE_TAG}" ]]; then
+            TAG_LABEL="${INPUT_RELEASE_TAG}"
+          else
+            TAG_LABEL="${REF_NAME}"
+          fi
+          SAFE_LABEL="$(printf '%s' "${TAG_LABEL}" | tr -cd 'A-Za-z0-9._-')"
+          if [[ -z "${SAFE_LABEL}" ]]; then
+            SAFE_LABEL="release"
+          fi
+
+          OUT_DIR="${RUNNER_TEMP}/release-assets"
+          mkdir -p "${OUT_DIR}"
+          APK_NAME="HerdrAndroid-${SAFE_LABEL}.apk"
+          cp "${SOURCE_APK}" "${OUT_DIR}/${APK_NAME}"
+          (
+            cd "${OUT_DIR}"
+            sha256sum "${APK_NAME}" > SHA256SUMS.txt
+            cat SHA256SUMS.txt
+          )
+
+          echo "RELEASE_ASSETS_DIR=${OUT_DIR}" >> "${GITHUB_ENV}"
+          echo "RELEASE_APK_PATH=${OUT_DIR}/${APK_NAME}" >> "${GITHUB_ENV}"
+          echo "RELEASE_CHECKSUMS_PATH=${OUT_DIR}/SHA256SUMS.txt" >> "${GITHUB_ENV}"
+
+      - name: Clean up temporary keystore
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/herdr-release.keystore"
+
+      - name: Generate SLSA build provenance attestation
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            ${{ env.RELEASE_APK_PATH }}
+            ${{ env.RELEASE_CHECKSUMS_PATH }}
+
+      - name: Publish GitHub Release
+        if: github.event_name == 'push' || inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          if [[ "${EVENT_NAME}" == "push" ]]; then
+            TARGET_TAG="${REF_NAME}"
+          else
+            TARGET_TAG="${INPUT_RELEASE_TAG}"
+          fi
+
+          if gh release view "${TARGET_TAG}" >/dev/null 2>&1; then
+            gh release upload "${TARGET_TAG}" \
+              "${RELEASE_APK_PATH}" \
+              "${RELEASE_CHECKSUMS_PATH}" \
+              --clobber
+          else
+            gh release create "${TARGET_TAG}" \
+              "${RELEASE_APK_PATH}" \
+              "${RELEASE_CHECKSUMS_PATH}" \
+              --title "${TARGET_TAG}" \
+              --generate-notes
+          fi

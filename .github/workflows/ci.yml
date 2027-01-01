@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  jvm-tests:
+    name: JVM Tests & Static Analysis
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Run pure-JVM unit tests
+        run: ./gradlew :hc-protocol:test :connection:test --console=plain
+
+      - name: Run Spotless and Detekt
+        run: ./gradlew spotlessCheck detekt --console=plain
+
+  android-build-and-test:
+    name: Android Build, Unit Tests & Lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Cache pinned libzt sources
+        id: cache-libzt
+        uses: actions/cache@v4
+        with:
+          path: third_party/libzt
+          key: libzt-${{ hashFiles('scripts/libzt.pin') }}
+
+      - name: Fetch pinned libzt sources
+        run: ./scripts/fetch-libzt.sh
+
+      - name: Ensure Android SDK 35, NDK 28.2.13676358, and CMake 3.22.1
+        run: |
+          SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          yes | "${SDKMANAGER}" --licenses >/dev/null 2>&1 || true
+          "${SDKMANAGER}" \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
+            "ndk;28.2.13676358" \
+            "cmake;3.22.1"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Run Android unit tests and assemble debug APK
+        run: ./gradlew :zerotier-android:testDebugUnitTest :app:testDebugUnitTest :app:assembleDebug --console=plain
+
+      - name: Run Android Lint
+        run: ./gradlew :zerotier-android:lintDebug :app:lintDebug --console=plain
