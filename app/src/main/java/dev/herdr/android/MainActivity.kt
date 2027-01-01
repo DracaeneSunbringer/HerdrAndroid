@@ -26,7 +26,10 @@ class MainActivity : ComponentActivity() {
         @Suppress("DEPRECATION")
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         mainViewModel.bindZeroTierTransport(AndroidZeroTierOverlayTransport(applicationContext))
-        mainViewModel.initializeFromContext(applicationContext, intent)
+        mainViewModel.initializeFromContext(
+            context = applicationContext,
+            intent = if (BuildConfig.DEBUG) intent else null
+        )
         setContent {
             val appSettings by mainViewModel.appSettings.collectAsState()
             HerdrAndroidTheme(
@@ -51,6 +54,9 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        mainViewModel.initializeFromContext(applicationContext, intent)
+        mainViewModel.initializeFromContext(
+            context = applicationContext,
+            intent = if (BuildConfig.DEBUG) intent else null
+        )
     }
 }
