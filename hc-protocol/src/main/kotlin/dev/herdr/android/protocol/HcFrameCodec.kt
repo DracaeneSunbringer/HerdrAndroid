@@ -15,35 +15,60 @@ object HcFrameCodec {
     const val HEADER_SIZE = 9
     const val MAX_PAYLOAD = 16 * 1024 * 1024
     const val INITIAL_STREAM_WINDOW = 256 * 1024
+    const val DEFAULT_CREDIT_BATCH_THRESHOLD = INITIAL_STREAM_WINDOW / 4
     const val INPUT_CHUNK_SIZE = 16 * 1024
     const val MAX_CHANNEL = 0xffff_ffffL
 
     fun encode(frame: HcFrame): ByteArray {
         validate(frame)
         return ByteArray(HEADER_SIZE + frame.payload.size).also {
-            putU32(it, 0, frame.channel)
-            it[4] = frame.kind.toByte()
-            putU32(it, 5, frame.payload.size.toLong())
+            putHeader(it, frame)
             frame.payload.copyInto(it, HEADER_SIZE)
         }
     }
 
-    fun write(output: OutputStream, frame: HcFrame) {
-        output.write(encode(frame))
+    fun write(output: OutputStream, frame: HcFrame, headerBuffer: ByteArray = ByteArray(HEADER_SIZE)) {
+        require(headerBuffer.size >= HEADER_SIZE) { "Header buffer must be at least $HEADER_SIZE bytes" }
+        validate(frame)
+        putHeader(headerBuffer, frame)
+        output.write(headerBuffer, 0, HEADER_SIZE)
+        if (frame.payload.isNotEmpty()) {
+            output.write(frame.payload)
+        }
     }
 
     /** Null means clean EOF BETWEEN frames. A partial header or body is an error. */
-    fun read(input: InputStream): HcFrame? {
-        val first = input.read()
-        if (first == -1) return null
-        val header = ByteArray(HEADER_SIZE)
-        header[0] = first.toByte()
-        readExactly(input, header, 1, HEADER_SIZE - 1)
-        val length = u32(header, 5)
+    fun read(input: InputStream, headerBuffer: ByteArray = ByteArray(HEADER_SIZE)): HcFrame? {
+        require(headerBuffer.size >= HEADER_SIZE) { "Header buffer must be at least $HEADER_SIZE bytes" }
+        var read = 0
+        while (read < HEADER_SIZE) {
+            val n = input.read(headerBuffer, read, HEADER_SIZE - read)
+            if (n < 0) {
+                if (read == 0) return null
+                throw EOFException("Truncated HC frame: missing ${HEADER_SIZE - read} bytes")
+            }
+            if (n == 0) {
+                val byte = input.read()
+                if (byte < 0) {
+                    if (read == 0) return null
+                    throw EOFException("Truncated HC frame")
+                }
+                headerBuffer[read++] = byte.toByte()
+            } else {
+                read += n
+            }
+        }
+        val length = u32(headerBuffer, 5)
         if (length > MAX_PAYLOAD) throw HcProtocolException("HC frame payload $length exceeds $MAX_PAYLOAD")
         val bytes = ByteArray(length.toInt())
         readExactly(input, bytes, 0, bytes.size)
-        return HcFrame(u32(header, 0), header[4].toInt() and 255, bytes).also(::validate)
+        return HcFrame(u32(headerBuffer, 0), headerBuffer[4].toInt() and 255, bytes).also(::validate)
+    }
+
+    private fun putHeader(target: ByteArray, frame: HcFrame) {
+        putU32(target, 0, frame.channel)
+        target[4] = frame.kind.toByte()
+        putU32(target, 5, frame.payload.size.toLong())
     }
 
     fun credit(channel: Long, consumedBytes: Int): HcFrame {

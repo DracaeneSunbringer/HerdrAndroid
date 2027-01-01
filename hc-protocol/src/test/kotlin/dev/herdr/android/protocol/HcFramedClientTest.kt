@@ -29,7 +29,7 @@ class HcFramedClientTest {
     }
 
     @Test fun attachInstallsChannelBeforeImmediatelyFollowingDataAndCreditsOnlyConsumedBytes() = runBlocking {
-        ProtocolPeer().use { peer ->
+        ProtocolPeer(creditBatchThreshold = 2).use { peer ->
             peer.handler = { request ->
                 peer.reply(request, JSONObject().put("channel", 0xf0000001L).put("terminal", ProtocolPeer.terminal()),
                     HcFrame(0xf0000001L, 0, byteArrayOf(-28, -72)), // UTF-8 split must remain opaque
@@ -53,6 +53,53 @@ class HcFramedClientTest {
             stream.detach()
             awaitUntil { peer.frames.any { it.kind == HcFrameKind.CLOSE } }
             assertFalse(peer.frames.filter { it.channel == 0L }.any { it.payload.toString(Charsets.UTF_8).contains("terminal.kill") })
+        }
+    }
+
+    @Test fun batchesCreditsAtDefaultWatermarkAcrossOneMegabyteOfSmallDataFrames() = runBlocking {
+        ProtocolPeer().use { peer ->
+            val channelId = 99L
+            peer.handler = { request ->
+                when (request.getString("method")) {
+                    "terminal.attach" -> peer.reply(
+                        request,
+                        JSONObject().put("channel", channelId).put("terminal", ProtocolPeer.terminal())
+                    )
+                    else -> peer.reply(request)
+                }
+            }
+            peer.client.start()
+            val stream = peer.client.attach("t7", AttachMode.OBSERVE, 132, 44)
+            peer.nextRequest()
+
+            val chunkSize = 1024
+            val frameCount = 1024 // 1 MB total
+            val chunk = ByteArray(chunkSize) { (it and 0x7f).toByte() }
+            val producer = async(Dispatchers.IO) {
+                repeat(frameCount) {
+                    peer.send(HcFrame(channelId, HcFrameKind.DATA, chunk))
+                }
+            }
+
+            var receivedBytes = 0
+            repeat(frameCount) {
+                val frame = withTimeout(5_000) { stream.receive() }!!
+                receivedBytes += frame.payload.size
+            }
+            producer.await()
+            assertEquals(chunkSize * frameCount, receivedBytes)
+
+            val expectedCreditFrames = (chunkSize * frameCount) / HcFrameCodec.DEFAULT_CREDIT_BATCH_THRESHOLD
+            awaitUntil { peer.frames.count { it.kind == HcFrameKind.CREDIT && it.channel == channelId } == expectedCreditFrames }
+
+            val creditFrames = peer.frames.filter { it.kind == HcFrameKind.CREDIT && it.channel == channelId }
+            assertEquals(expectedCreditFrames, creditFrames.size)
+            assertTrue("Batched credits ($expectedCreditFrames) must be far fewer than data frames ($frameCount)", creditFrames.size <= 16)
+            val totalCredited = creditFrames.sumOf { frame ->
+                (0..3).fold(0L) { acc, i -> acc or ((frame.payload[i].toLong() and 255) shl (i * 8)) }
+            }
+            assertEquals((chunkSize * frameCount).toLong(), totalCredited)
+            stream.detach()
         }
     }
 

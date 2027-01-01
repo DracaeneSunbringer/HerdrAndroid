@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,6 +57,8 @@ import dev.herdr.android.ui.components.HerdrShapes
 import dev.herdr.android.ui.terminal.MarkdownBlockNode
 import dev.herdr.android.ui.theme.HerdrColors
 import dev.herdr.android.ui.theme.HerdrType
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 data class CodeHighlightPalette(
@@ -1065,8 +1068,15 @@ internal fun SyntaxHighlightedCodeCard(
         if (visibleCount >= lines.size) code else lines.take(visibleCount).joinToString("\n")
     }
     var copied by remember(stateKey, code) { mutableStateOf(false) }
-    val highlighted = remember(visibleCode, language, palette) {
-        CodeSyntaxHighlighter.highlight(code = visibleCode, language = language, palette = palette)
+    val highlighted by produceState(
+        initialValue = AnnotatedString(visibleCode),
+        key1 = visibleCode,
+        key2 = language,
+        key3 = palette
+    ) {
+        value = withContext(Dispatchers.Default) {
+            CodeSyntaxHighlighter.highlight(code = visibleCode, language = language, palette = palette)
+        }
     }
     val gutterText = remember(visibleCount) {
         (1..visibleCount).joinToString("\n")
@@ -1329,6 +1339,160 @@ internal fun parseUnifiedDiffLines(diffText: String): List<ParsedDiffLine> {
     return out
 }
 
+internal data class RenderedUnifiedDiff(
+    val totalLines: Int,
+    val addCount: Int,
+    val delCount: Int,
+    val isCollapsible: Boolean,
+    val visibleLines: List<ParsedDiffLine>,
+    val hasLineNumbers: Boolean,
+    val maxDigits: Int,
+    val gutterAnnotated: AnnotatedString,
+    val codeAnnotated: AnnotatedString
+)
+
+internal fun buildPlainUnifiedDiffFallback(diffText: String): RenderedUnifiedDiff {
+    val normalized = diffText.replace("\r\n", "\n").replace('\r', '\n')
+    val rawLines = normalized.split('\n')
+    val isCollapsible = rawLines.size > 28
+    val visibleRaw = if (isCollapsible) rawLines.take(20) else rawLines
+    val gutterPlain = AnnotatedString(visibleRaw.indices.joinToString("\n") { " " })
+    val codePlain = AnnotatedString(visibleRaw.joinToString("\n"))
+    return RenderedUnifiedDiff(
+        totalLines = rawLines.size,
+        addCount = 0,
+        delCount = 0,
+        isCollapsible = isCollapsible,
+        visibleLines = emptyList(),
+        hasLineNumbers = false,
+        maxDigits = 1,
+        gutterAnnotated = gutterPlain,
+        codeAnnotated = codePlain
+    )
+}
+
+internal fun buildRenderedUnifiedDiff(
+    diffText: String,
+    expanded: Boolean,
+    palette: CodeHighlightPalette,
+    gutterDefaultFg: Color
+): RenderedUnifiedDiff {
+    val parsedAll = parseUnifiedDiffLines(diffText)
+    var addCount = 0
+    var delCount = 0
+    for (ln in parsedAll) {
+        if (ln.kind == DiffLineKind.ADD) addCount++
+        else if (ln.kind == DiffLineKind.DEL) delCount++
+    }
+    val isCollapsible = parsedAll.size > 28
+    val visibleLines = if (!isCollapsible || expanded) parsedAll else parsedAll.take(20)
+    val hasLineNumbers = visibleLines.any { it.oldLineNo != null || it.newLineNo != null }
+    val maxNo = visibleLines.maxOfOrNull { maxOf(it.oldLineNo ?: 0, it.newLineNo ?: 0) } ?: 0
+    val maxDigits = when {
+        maxNo >= 1000 -> 4
+        maxNo >= 100 -> 3
+        maxNo >= 10 -> 2
+        else -> 1
+    }
+    val gutterAnnotated = buildAnnotatedString {
+        visibleLines.forEachIndexed { idx, ln ->
+            val start = length
+            if (!hasLineNumbers) {
+                when (ln.kind) {
+                    DiffLineKind.ADD -> append("+")
+                    DiffLineKind.DEL -> append("-")
+                    DiffLineKind.CONTEXT, DiffLineKind.HUNK, DiffLineKind.META -> append(" ")
+                }
+            } else {
+                val noStr = (ln.newLineNo ?: ln.oldLineNo)?.toString()?.padStart(maxDigits)
+                    ?: "".padStart(maxDigits)
+                val sign = when (ln.kind) {
+                    DiffLineKind.ADD -> "+"
+                    DiffLineKind.DEL -> "-"
+                    DiffLineKind.CONTEXT, DiffLineKind.HUNK, DiffLineKind.META -> " "
+                }
+                append(noStr)
+                append(' ')
+                append(sign)
+            }
+            val color = when (ln.kind) {
+                DiffLineKind.ADD -> palette.diffAddBar
+                DiffLineKind.DEL -> palette.diffDelBar
+                DiffLineKind.CONTEXT, DiffLineKind.HUNK, DiffLineKind.META -> gutterDefaultFg
+            }
+            addStyle(
+                SpanStyle(
+                    color = color,
+                    fontWeight = if (ln.kind == DiffLineKind.ADD || ln.kind == DiffLineKind.DEL) {
+                        FontWeight.SemiBold
+                    } else {
+                        FontWeight.Normal
+                    }
+                ),
+                start,
+                length
+            )
+            if (idx < visibleLines.lastIndex) append('\n')
+        }
+    }
+    val addStrongBg = palette.diffAddStrongBg
+    val delStrongBg = palette.diffDelStrongBg
+    val codeAnnotated = buildAnnotatedString {
+        visibleLines.forEachIndexed { idx, ln ->
+            val start = length
+            append(ln.code)
+            val end = length
+            when (ln.kind) {
+                DiffLineKind.HUNK -> addStyle(
+                    SpanStyle(color = palette.diffHunkFg, fontWeight = FontWeight.SemiBold),
+                    start,
+                    end
+                )
+                DiffLineKind.META -> addStyle(
+                    SpanStyle(color = palette.diffMetaFg),
+                    start,
+                    end
+                )
+                DiffLineKind.ADD -> {
+                    addStyle(SpanStyle(color = palette.diffAddFg), start, end)
+                    val sr = ln.strongRange
+                    if (sr != null && sr.first >= 0 && sr.last < ln.code.length) {
+                        addStyle(
+                            SpanStyle(background = addStrongBg, fontWeight = FontWeight.SemiBold),
+                            start + sr.first,
+                            start + sr.last + 1
+                        )
+                    }
+                }
+                DiffLineKind.DEL -> {
+                    addStyle(SpanStyle(color = palette.diffDelFg), start, end)
+                    val sr = ln.strongRange
+                    if (sr != null && sr.first >= 0 && sr.last < ln.code.length) {
+                        addStyle(
+                            SpanStyle(background = delStrongBg, fontWeight = FontWeight.SemiBold),
+                            start + sr.first,
+                            start + sr.last + 1
+                        )
+                    }
+                }
+                DiffLineKind.CONTEXT -> Unit
+            }
+            if (idx < visibleLines.lastIndex) append('\n')
+        }
+    }
+    return RenderedUnifiedDiff(
+        totalLines = parsedAll.size,
+        addCount = addCount,
+        delCount = delCount,
+        isCollapsible = isCollapsible,
+        visibleLines = visibleLines,
+        hasLineNumbers = hasLineNumbers,
+        maxDigits = maxDigits,
+        gutterAnnotated = gutterAnnotated,
+        codeAnnotated = codeAnnotated
+    )
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun InlineUnifiedDiffCard(
@@ -1338,126 +1502,32 @@ internal fun InlineUnifiedDiffCard(
     onCopy: (String) -> Unit
 ) {
     val palette = rememberCodeHighlightPalette()
-    val parsedAll = remember(diffText) { parseUnifiedDiffLines(diffText) }
-    val (addCount, delCount) = remember(parsedAll) {
-        var adds = 0
-        var dels = 0
-        for (ln in parsedAll) {
-            if (ln.kind == DiffLineKind.ADD) adds++
-            else if (ln.kind == DiffLineKind.DEL) dels++
-        }
-        adds to dels
-    }
-    val isCollapsible = parsedAll.size > 28
     var expanded by remember(stateKey) { mutableStateOf(false) }
-    val visibleLines = remember(parsedAll, isCollapsible, expanded) {
-        if (!isCollapsible || expanded) parsedAll else parsedAll.take(20)
-    }
-
-    val hasLineNumbers = remember(visibleLines) {
-        visibleLines.any { it.oldLineNo != null || it.newLineNo != null }
-    }
-    val maxDigits = remember(visibleLines) {
-        val maxNo = visibleLines.maxOfOrNull { maxOf(it.oldLineNo ?: 0, it.newLineNo ?: 0) } ?: 0
-        when {
-            maxNo >= 1000 -> 4
-            maxNo >= 100 -> 3
-            maxNo >= 10 -> 2
-            else -> 1
-        }
-    }
     val gutterDefaultFg = HerdrColors.Dim.copy(alpha = 0.85f)
-    val gutterAnnotated = remember(visibleLines, hasLineNumbers, maxDigits, palette, gutterDefaultFg) {
-        buildAnnotatedString {
-            visibleLines.forEachIndexed { idx, ln ->
-                val start = length
-                if (!hasLineNumbers) {
-                    when (ln.kind) {
-                        DiffLineKind.ADD -> append("+")
-                        DiffLineKind.DEL -> append("-")
-                        DiffLineKind.CONTEXT, DiffLineKind.HUNK, DiffLineKind.META -> append(" ")
-                    }
-                } else {
-                    val noStr = (ln.newLineNo ?: ln.oldLineNo)?.toString()?.padStart(maxDigits)
-                        ?: "".padStart(maxDigits)
-                    val sign = when (ln.kind) {
-                        DiffLineKind.ADD -> "+"
-                        DiffLineKind.DEL -> "-"
-                        DiffLineKind.CONTEXT, DiffLineKind.HUNK, DiffLineKind.META -> " "
-                    }
-                    append(noStr)
-                    append(' ')
-                    append(sign)
-                }
-                val color = when (ln.kind) {
-                    DiffLineKind.ADD -> palette.diffAddBar
-                    DiffLineKind.DEL -> palette.diffDelBar
-                    DiffLineKind.CONTEXT, DiffLineKind.HUNK, DiffLineKind.META -> gutterDefaultFg
-                }
-                addStyle(
-                    SpanStyle(
-                        color = color,
-                        fontWeight = if (ln.kind == DiffLineKind.ADD || ln.kind == DiffLineKind.DEL) {
-                            FontWeight.SemiBold
-                        } else {
-                            FontWeight.Normal
-                        }
-                    ),
-                    start,
-                    length
-                )
-                if (idx < visibleLines.lastIndex) append('\n')
-            }
+    val initialFallback = remember(diffText) { buildPlainUnifiedDiffFallback(diffText) }
+    val renderedDiff by produceState(
+        initialValue = initialFallback,
+        key1 = diffText,
+        key2 = expanded,
+        key3 = palette
+    ) {
+        value = withContext(Dispatchers.Default) {
+            buildRenderedUnifiedDiff(
+                diffText = diffText,
+                expanded = expanded,
+                palette = palette,
+                gutterDefaultFg = gutterDefaultFg
+            )
         }
     }
-
-    val addStrongBg = palette.diffAddStrongBg
-    val delStrongBg = palette.diffDelStrongBg
-    val codeAnnotated = remember(visibleLines, palette, addStrongBg, delStrongBg) {
-        buildAnnotatedString {
-            visibleLines.forEachIndexed { idx, ln ->
-                val start = length
-                append(ln.code)
-                val end = length
-                when (ln.kind) {
-                    DiffLineKind.HUNK -> addStyle(
-                        SpanStyle(color = palette.diffHunkFg, fontWeight = FontWeight.SemiBold),
-                        start,
-                        end
-                    )
-                    DiffLineKind.META -> addStyle(
-                        SpanStyle(color = palette.diffMetaFg),
-                        start,
-                        end
-                    )
-                    DiffLineKind.ADD -> {
-                        addStyle(SpanStyle(color = palette.diffAddFg), start, end)
-                        val sr = ln.strongRange
-                        if (sr != null && sr.first >= 0 && sr.last < ln.code.length) {
-                            addStyle(
-                                SpanStyle(background = addStrongBg, fontWeight = FontWeight.SemiBold),
-                                start + sr.first,
-                                start + sr.last + 1
-                            )
-                        }
-                    }
-                    DiffLineKind.DEL -> {
-                        addStyle(SpanStyle(color = palette.diffDelFg), start, end)
-                        val sr = ln.strongRange
-                        if (sr != null && sr.first >= 0 && sr.last < ln.code.length) {
-                            addStyle(
-                                SpanStyle(background = delStrongBg, fontWeight = FontWeight.SemiBold),
-                                start + sr.first,
-                                start + sr.last + 1
-                            )
-                        }
-                    }
-                    DiffLineKind.CONTEXT -> Unit
-                }
-                if (idx < visibleLines.lastIndex) append('\n')
-            }
-        }
-    }
+    val addCount = renderedDiff.addCount
+    val delCount = renderedDiff.delCount
+    val isCollapsible = renderedDiff.isCollapsible
+    val visibleLines = renderedDiff.visibleLines
+    val hasLineNumbers = renderedDiff.hasLineNumbers
+    val maxDigits = renderedDiff.maxDigits
+    val gutterAnnotated = renderedDiff.gutterAnnotated
+    val codeAnnotated = renderedDiff.codeAnnotated
 
     var copied by remember(stateKey, diffText) { mutableStateOf(false) }
     var gutterLayout by remember(visibleLines) { mutableStateOf<TextLayoutResult?>(null) }
@@ -1637,7 +1707,7 @@ internal fun InlineUnifiedDiffCard(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = if (expanded) "收起 Diff ▴" else "展开完整 Diff (${parsedAll.size} 行) ▾",
+                    text = if (expanded) "收起 Diff ▴" else "展开完整 Diff (${renderedDiff.totalLines} 行) ▾",
                     style = HerdrType.Caption,
                     color = HerdrColors.Accent,
                     fontWeight = FontWeight.Medium
