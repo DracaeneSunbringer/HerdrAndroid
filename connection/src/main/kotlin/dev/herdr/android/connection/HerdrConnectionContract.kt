@@ -33,7 +33,7 @@ data class ConnectionProfile(
     val port: Int = 22,
     val username: String = "herdr",
     val privateKeyPem: String = "",
-    val privateKeyPathHint: String = "/sdcard/Android/data/dev.herdr.android/files/id_ed25519_herdr_android",
+    val privateKeyPathHint: String = "",
     val privateKeyPassphrase: String? = null,
     val expectedHostKeyFingerprint: String? = null,
     val platform: HostPlatform = HostPlatform.WINDOWS,

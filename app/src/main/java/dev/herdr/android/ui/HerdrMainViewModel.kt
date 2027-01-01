@@ -6,6 +6,7 @@ import android.content.SharedPreferences
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.herdr.android.BuildConfig
 import dev.herdr.android.connection.ConnectionProfile
 import dev.herdr.android.connection.ConnectionState
 import dev.herdr.android.connection.HerdrConnectionController
@@ -32,6 +33,8 @@ import dev.herdr.android.protocol.TerminalSummary
 import dev.herdr.android.protocol.TranscriptAgentKind
 import dev.herdr.android.protocol.TranscriptLocateHints
 import dev.herdr.android.protocol.TranscriptRawEvent
+import dev.herdr.android.security.HerdrSecretStore
+import dev.herdr.android.security.SecretStore
 import dev.herdr.android.service.HerdrKeepAliveCoordinator
 import dev.herdr.android.ui.terminal.QuickReplyAction
 import dev.herdr.android.ui.terminal.StructuredTerminalReader
@@ -131,12 +134,29 @@ data class QueuedPromptItem(
     val enqueuedAtTurn: Int = 0
 )
 
+internal data class LaunchIntentExtras(
+    val host: String? = null,
+    val username: String? = null,
+    val fingerprint: String? = null,
+    val keyPath: String? = null,
+    val ztIdentitySecret: String? = null,
+    val useBuiltInZt: Boolean? = null,
+    val autoConnect: Boolean = false
+)
+
 class HerdrMainViewModel(
-    private val controller: HerdrConnectionController = HerdrConnectionControllerFactory.shared()
+    private val controller: HerdrConnectionController = HerdrConnectionControllerFactory.shared(),
+    private val secretStoreFactory: (Context) -> SecretStore = { HerdrSecretStore.create(it) }
 ) : ViewModel() {
+
+    constructor() : this(
+        controller = HerdrConnectionControllerFactory.shared(),
+        secretStoreFactory = { HerdrSecretStore.create(it) }
+    )
 
     private var appContext: Context? = null
     private var prefs: SharedPreferences? = null
+    private var secretStore: SecretStore? = null
     private var storageInitialized = false
 
     private val _selectedTab = MutableStateFlow(
@@ -158,7 +178,7 @@ class HerdrMainViewModel(
             port = 22,
             username = "herdr",
             privateKeyPem = "",
-            privateKeyPathHint = "/sdcard/Android/data/dev.herdr.android/files/id_ed25519_herdr_android",
+            privateKeyPathHint = "",
             expectedHostKeyFingerprint = null,
             platform = HostPlatform.WINDOWS,
             hcExecutablePath = """C:\Users\herdr\AppData\Local\Programs\herdr-core\hc.exe"""
@@ -447,8 +467,48 @@ class HerdrMainViewModel(
         _toastBanner.value = message
     }
 
-    fun initializeFromContext(context: Context, intent: Intent?) {
-        appContext = context.applicationContext
+    fun initializeFromContext(
+        context: Context,
+        intent: Intent?,
+        allowDebugIntentOverrides: Boolean = BuildConfig.DEBUG
+    ) {
+        val launchExtras = if (allowDebugIntentOverrides && intent != null) {
+            val explicitAutoConnect = intent.getBooleanExtra("auto_connect", false)
+            if (explicitAutoConnect) {
+                intent.removeExtra("auto_connect")
+            }
+            LaunchIntentExtras(
+                host = intent.getStringExtra("host"),
+                username = intent.getStringExtra("username"),
+                fingerprint = intent.getStringExtra("fingerprint"),
+                keyPath = intent.getStringExtra("key_path"),
+                ztIdentitySecret = intent.getStringExtra("zt_identity_secret"),
+                useBuiltInZt = if (intent.hasExtra("use_builtin_zt")) {
+                    intent.getBooleanExtra("use_builtin_zt", false)
+                } else {
+                    null
+                },
+                autoConnect = explicitAutoConnect
+            )
+        } else {
+            null
+        }
+        initializeFromContext(
+            context = context,
+            launchExtras = launchExtras,
+            allowDebugIntentOverrides = allowDebugIntentOverrides,
+            runUpdateCheck = true
+        )
+    }
+
+    internal fun initializeFromContext(
+        context: Context,
+        launchExtras: LaunchIntentExtras?,
+        allowDebugIntentOverrides: Boolean = BuildConfig.DEBUG,
+        runUpdateCheck: Boolean = true
+    ) {
+        val resolvedContext = context.applicationContext ?: context
+        appContext = resolvedContext
         HerdrKeepAliveCoordinator.onDisconnectRequested = { disconnectNow() }
         HerdrKeepAliveCoordinator.onNetworkAvailable = {
             if (HerdrKeepAliveCoordinator.userWantsConnectionAlive &&
@@ -460,21 +520,26 @@ class HerdrMainViewModel(
                 triggerBackgroundAutoReconnect()
             }
         }
-        val sp = context.getSharedPreferences("herdr_connection_prefs", Context.MODE_PRIVATE)
+        val sp = resolvedContext.getSharedPreferences("herdr_connection_prefs", Context.MODE_PRIVATE)
         prefs = sp
+        val store = secretStore ?: secretStoreFactory(resolvedContext).also { secretStore = it }
         var current = _profile.value
         if (!storageInitialized) {
             storageInitialized = true
+            store.migrateFromLegacyPrefs(sp)
             val savedHost = sp.getString("host", null)
             val savedPort = sp.getInt("port", current.port)
             val savedUser = sp.getString("username", null)
             val savedFp = sp.getString("fingerprint", null)
             val savedHcPath = sp.getString("hc_path", null)
-            val savedPem = sp.getString("private_key_pem", null)
+            val savedPem = store.getSshPrivateKey()
             val savedKeyPath = sp.getString("private_key_path", null)
             val savedZtNetId = sp.getString("zt_network_id", "")
-            val savedZtSecret = sp.getString("zt_identity_secret", "")
+            val savedZtSecret = store.getZeroTierIdentitySecret()
             val savedZtPlanetPath = sp.getString("zt_custom_planet_path", "")
+            if (store.consumeCorruptionNotice()) {
+                _toastBanner.value = "密钥安全存储已重置，请重新导入 SSH 私钥与 ZeroTier 身份凭据"
+            }
             _mobilePtyTargetCols.value = sp.getInt("mobile_pty_target_cols", 68)
             val savedHostClean = savedHost?.trim()?.takeIf { it.isNotBlank() && !it.startsWith("demo://") }
             val explicitUseZt = if (sp.contains("use_builtin_zt")) sp.getBoolean("use_builtin_zt", false) else null
@@ -533,30 +598,28 @@ class HerdrMainViewModel(
                 username = savedUser?.takeIf { it.isNotBlank() } ?: current.username,
                 expectedHostKeyFingerprint = savedFp?.takeIf { it.isNotBlank() } ?: current.expectedHostKeyFingerprint,
                 hcExecutablePath = savedHcPath?.takeIf { it.isNotBlank() } ?: current.hcExecutablePath,
-                privateKeyPem = savedPem ?: current.privateKeyPem,
+                privateKeyPem = savedPem.ifBlank { current.privateKeyPem },
                 privateKeyPathHint = savedKeyPath?.takeIf { it.isNotBlank() } ?: current.privateKeyPathHint,
                 useBuiltInZeroTier = savedUseZt,
                 zeroTierNetworkId = savedZtNetId.orEmpty(),
-                zeroTierIdentitySecret = savedZtSecret.orEmpty(),
+                zeroTierIdentitySecret = savedZtSecret,
                 zeroTierCustomPlanetPath = savedZtPlanetPath.orEmpty()
             )
-            checkForUpdates(silentIfUpToDate = true)
+            if (runUpdateCheck) {
+                checkForUpdates(silentIfUpToDate = true)
+            }
         }
 
-        val candidateFiles = listOfNotNull(
-            context.getExternalFilesDir(null)?.let { File(it, "id_ed25519_herdr_android") },
-            File(context.filesDir, "id_ed25519_herdr_android")
-        )
-        val localKeyFile = candidateFiles.firstOrNull { it.isFile && it.canRead() }
-        if (localKeyFile != null) {
-            val loadedPem = runCatching { localKeyFile.readText().trim() }.getOrNull().orEmpty()
+        val privateKeyFile = File(resolvedContext.filesDir, "id_ed25519_herdr_android")
+        if (privateKeyFile.isFile && privateKeyFile.canRead()) {
+            val loadedPem = runCatching { privateKeyFile.readText().trim() }.getOrNull().orEmpty()
             current = current.copy(
-                privateKeyPathHint = localKeyFile.absolutePath,
+                privateKeyPathHint = privateKeyFile.absolutePath,
                 privateKeyPem = current.privateKeyPem.ifBlank { loadedPem }
             )
         }
 
-        val ztDir = File(context.filesDir, "zerotier_node")
+        val ztDir = File(resolvedContext.filesDir, "zerotier_node")
         if (current.zeroTierCustomPlanetPath.isBlank()) {
             val persistedPlanet = listOf(
                 File(ztDir, "planet.custom"),
@@ -576,61 +639,75 @@ class HerdrMainViewModel(
             }
         }
 
-        val extraHost = intent?.getStringExtra("host")?.trim()
-        val extraUser = intent?.getStringExtra("username")?.trim()
-        val extraFp = intent?.getStringExtra("fingerprint")?.trim()
-        val extraKeyPath = intent?.getStringExtra("key_path")?.trim()
-        val extraZtSecret = intent?.getStringExtra("zt_identity_secret")?.trim()
-        if (!extraHost.isNullOrBlank()) {
-            val defaultZtHost = _appSettings.value.defaultZeroTierHost
-            current = current.copy(
-                host = extraHost,
-                useBuiltInZeroTier = if (intent.hasExtra("use_builtin_zt")) {
-                    intent.getBooleanExtra("use_builtin_zt", extraHost == defaultZtHost)
-                } else {
-                    extraHost == defaultZtHost
+        val effectiveExtras = if (allowDebugIntentOverrides) launchExtras else null
+        if (effectiveExtras != null) {
+            val extraHost = effectiveExtras.host?.trim()
+            val extraUser = effectiveExtras.username?.trim()
+            val extraFp = effectiveExtras.fingerprint?.trim()
+            val extraKeyPath = effectiveExtras.keyPath?.trim()
+            val extraZtSecret = effectiveExtras.ztIdentitySecret?.trim()
+            if (!extraHost.isNullOrBlank()) {
+                val defaultZtHost = _appSettings.value.defaultZeroTierHost
+                current = current.copy(
+                    host = extraHost,
+                    useBuiltInZeroTier = effectiveExtras.useBuiltInZt ?: (extraHost == defaultZtHost)
+                )
+            }
+            if (!extraUser.isNullOrBlank()) current = current.copy(username = extraUser)
+            if (!extraFp.isNullOrBlank()) current = current.copy(expectedHostKeyFingerprint = extraFp)
+            if (!extraZtSecret.isNullOrBlank()) current = current.copy(zeroTierIdentitySecret = extraZtSecret)
+            if (!extraKeyPath.isNullOrBlank()) {
+                val allowedKeyFile = resolveAllowedDebugKeyFile(resolvedContext, extraKeyPath)
+                if (allowedKeyFile != null && allowedKeyFile.isFile && allowedKeyFile.canRead()) {
+                    val pem = runCatching { allowedKeyFile.readText().trim() }.getOrNull().orEmpty()
+                    current = current.copy(
+                        privateKeyPathHint = allowedKeyFile.absolutePath,
+                        privateKeyPem = pem.ifBlank { current.privateKeyPem }
+                    )
                 }
-            )
-        }
-        if (!extraUser.isNullOrBlank()) current = current.copy(username = extraUser)
-        if (!extraFp.isNullOrBlank()) current = current.copy(expectedHostKeyFingerprint = extraFp)
-        if (!extraZtSecret.isNullOrBlank()) current = current.copy(zeroTierIdentitySecret = extraZtSecret)
-        if (!extraKeyPath.isNullOrBlank()) {
-            val keyFile = File(extraKeyPath)
-            val pem = if (keyFile.isFile && keyFile.canRead()) {
-                runCatching { keyFile.readText().trim() }.getOrNull().orEmpty()
-            } else ""
-            current = current.copy(
-                privateKeyPathHint = extraKeyPath,
-                privateKeyPem = pem.ifBlank { current.privateKeyPem }
-            )
+            }
         }
 
         _profile.value = current
         saveProfile(current)
 
-        val explicitAutoConnect = intent?.getBooleanExtra("auto_connect", false) == true
-        if (explicitAutoConnect) {
-            intent?.removeExtra("auto_connect")
-        }
+        val explicitAutoConnect = effectiveExtras?.autoConnect == true
         val canAutoConnectSilently = current.privateKeyPem.contains("PRIVATE KEY") || current.host.startsWith("demo://")
         if (explicitAutoConnect || (canAutoConnectSilently && controller.connectionState.value is ConnectionState.Disconnected)) {
             connectNow()
         }
     }
 
+    internal fun resolveAllowedDebugKeyFile(context: Context, rawPath: String): File? {
+        val candidate = runCatching { File(rawPath).canonicalFile }.getOrNull() ?: return null
+        val allowedRoots = listOfNotNull(
+            runCatching { context.filesDir.canonicalFile }.getOrNull(),
+            runCatching { context.getExternalFilesDir(null)?.canonicalFile }.getOrNull()
+        )
+        val candidatePath = candidate.path
+        val isAllowed = allowedRoots.any { root ->
+            val rootPath = root.path.trimEnd(File.separatorChar) + File.separatorChar
+            candidatePath.startsWith(rootPath)
+        }
+        return if (isAllowed) candidate else null
+    }
+
     private fun saveProfile(p: ConnectionProfile) {
+        secretStore?.let { store ->
+            store.setSshPrivateKey(p.privateKeyPem)
+            store.setZeroTierIdentitySecret(p.zeroTierIdentitySecret)
+        }
         prefs?.edit()?.apply {
             putString("host", p.host)
             putInt("port", p.port)
             putString("username", p.username)
             putString("fingerprint", p.expectedHostKeyFingerprint.orEmpty())
             putString("hc_path", p.hcExecutablePath)
-            putString("private_key_pem", p.privateKeyPem)
+            remove(HerdrSecretStore.LEGACY_KEY_SSH_PRIVATE_KEY)
             putString("private_key_path", p.privateKeyPathHint)
             putBoolean("use_builtin_zt", p.useBuiltInZeroTier)
             putString("zt_network_id", p.zeroTierNetworkId)
-            putString("zt_identity_secret", p.zeroTierIdentitySecret)
+            remove(HerdrSecretStore.LEGACY_KEY_ZT_IDENTITY_SECRET)
             putString("zt_custom_planet_path", p.zeroTierCustomPlanetPath)
             apply()
         }
