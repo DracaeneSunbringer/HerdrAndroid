@@ -662,10 +662,9 @@ fun AgentWorkbenchPane(
         }
     }
 
+    val turnSliceCache = remember { TurnSliceCache() }
     val slicedByTurnKey = remember(turns) {
-        turns.associate { turn ->
-            turn.stableId to sliceTurnResponseBlocks(turn.responseBlocks)
-        }
+        turnSliceCache.sliceTurns(turns)
     }
 
     val (turnStartItemIndices, readerAnchorIndex) = remember(
@@ -679,33 +678,17 @@ fun AgentWorkbenchPane(
         hasPendingReceiptItem,
         queuedPrompts.size
     ) {
-        val startMap = LinkedHashMap<String, Int>(turns.size)
-        var count = 0
-        if (hasCwdHeader) count++
-        if (hasLoadEarlierBanner) count++
-        if (sessionHeader != null) count++
-        if (turns.isEmpty()) {
-            count++ // empty hint
-        } else {
-            val showTurnHeaders = turns.size >= 2
-            for (turn in turns) {
-                startMap[turn.stableId] = count
-                val isCollapsed = turn.stableId in collapsedTurnKeys &&
-                    !turn.hasInteractiveCard &&
-                    !turn.isRunning
-                if (isCollapsed) {
-                    count += 1
-                } else {
-                    if (showTurnHeaders) count += 1
-                    if (turn.userPrompt != null) count += 1
-                    count += slicedByTurnKey[turn.stableId]?.size ?: turn.responseBlocks.size
-                }
-            }
-        }
-        if (liveWorkingActivity != null) count++
-        if (hasPendingReceiptItem) count++
-        count += queuedPrompts.size
-        startMap to count
+        computeTurnStartItemIndices(
+            hasCwdHeader = hasCwdHeader,
+            hasLoadEarlierBanner = hasLoadEarlierBanner,
+            hasSessionHeader = sessionHeader != null,
+            turns = turns,
+            slicedByTurnKey = slicedByTurnKey,
+            collapsedTurnKeys = collapsedTurnKeys,
+            hasLiveWorkingActivity = liveWorkingActivity != null,
+            hasPendingReceiptItem = hasPendingReceiptItem,
+            queuedPromptCount = queuedPrompts.size
+        )
     }
 
     val visibleTurnIndex by remember(turns, turnStartItemIndices) {
@@ -4153,13 +4136,92 @@ private fun TurnDirectorySheet(
     }
 }
 
-private data class RenderedResponseSlice(
+internal data class RenderedResponseSlice(
     val subKey: String,
     val block: TerminalSemanticBlock,
     val isLastInTurn: Boolean = false
 )
 
-private fun sliceTurnResponseBlocks(responseBlocks: List<TerminalSemanticBlock>): List<RenderedResponseSlice> {
+internal class TurnSliceCache(
+    private val slicer: (List<TerminalSemanticBlock>) -> List<RenderedResponseSlice> = ::sliceTurnResponseBlocks
+) {
+    private data class CacheEntry(
+        val responseBlocks: List<TerminalSemanticBlock>,
+        val slices: List<RenderedResponseSlice>
+    )
+
+    private val cache = HashMap<String, CacheEntry>()
+
+    fun sliceTurns(turns: List<ConversationTurn>): Map<String, List<RenderedResponseSlice>> {
+        if (turns.isEmpty()) {
+            cache.clear()
+            return emptyMap()
+        }
+        val activeKeys = HashSet<String>(turns.size * 2)
+        val result = LinkedHashMap<String, List<RenderedResponseSlice>>(turns.size)
+        for (turn in turns) {
+            val key = turn.stableId
+            activeKeys.add(key)
+            val existing = cache[key]
+            val slices = if (existing != null &&
+                (existing.responseBlocks === turn.responseBlocks || existing.responseBlocks == turn.responseBlocks)
+            ) {
+                existing.slices
+            } else {
+                val computed = slicer(turn.responseBlocks)
+                cache[key] = CacheEntry(turn.responseBlocks, computed)
+                computed
+            }
+            result[key] = slices
+        }
+        if (cache.size > activeKeys.size) {
+            cache.keys.retainAll(activeKeys)
+        }
+        return result
+    }
+}
+
+internal fun computeTurnStartItemIndices(
+    hasCwdHeader: Boolean,
+    hasLoadEarlierBanner: Boolean,
+    hasSessionHeader: Boolean,
+    turns: List<ConversationTurn>,
+    slicedByTurnKey: Map<String, List<RenderedResponseSlice>>,
+    collapsedTurnKeys: Set<String>,
+    hasLiveWorkingActivity: Boolean,
+    hasPendingReceiptItem: Boolean,
+    queuedPromptCount: Int
+): Pair<Map<String, Int>, Int> {
+    val startMap = LinkedHashMap<String, Int>(turns.size)
+    var count = 0
+    if (hasCwdHeader) count++
+    if (hasLoadEarlierBanner) count++
+    if (hasSessionHeader) count++
+    if (turns.isEmpty()) {
+        count++ // empty hint
+    } else {
+        val showTurnHeaders = turns.size >= 2
+        for (turn in turns) {
+            startMap[turn.stableId] = count
+            val isCollapsed = turn.stableId in collapsedTurnKeys &&
+                !turn.hasInteractiveCard &&
+                !turn.isRunning
+            if (isCollapsed) {
+                count += 1
+            } else {
+                if (showTurnHeaders) count += 1
+                if (turn.userPrompt != null) count += 1
+                count += slicedByTurnKey[turn.stableId]?.size ?: turn.responseBlocks.size
+            }
+        }
+    }
+    if (hasLiveWorkingActivity) count++
+    if (hasPendingReceiptItem) count++
+    count += queuedPromptCount
+    return startMap to count
+}
+
+internal fun sliceTurnResponseBlocks(responseBlocks: List<TerminalSemanticBlock>): List<RenderedResponseSlice> {
     if (responseBlocks.isEmpty()) return emptyList()
     val rawSlices = ArrayList<RenderedResponseSlice>(responseBlocks.size)
     responseBlocks.forEachIndexed { bIdx, block ->

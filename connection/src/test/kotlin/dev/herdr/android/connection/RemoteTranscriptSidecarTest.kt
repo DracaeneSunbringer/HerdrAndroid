@@ -6,8 +6,10 @@ import dev.herdr.android.protocol.TranscriptRawEvent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -52,7 +54,7 @@ class RemoteTranscriptSidecarTest {
             override val hostKeyFingerprint = "SHA256:test"
             override suspend fun exec(command: String): SshHcExecChannel {
                 execCount.incrementAndGet()
-                throw AssertionError("SFTP sidecar must never spawn exec()")
+                throw UnsupportedOperationException("exec disabled for SFTP fallback test")
             }
 
             override suspend fun openSftp(): SshSftpChannel {
@@ -60,7 +62,7 @@ class RemoteTranscriptSidecarTest {
                 val delegate = LocalFsSftpChannel(home, maxPacketBytes = 32_768)
                 return object : SshSftpChannel by delegate {
                     override fun openRead(path: String): SshSftpFile {
-                        if (chIndex == 1 && dropNextOpenRead) {
+                        if (chIndex == 2 && dropNextOpenRead) {
                             dropNextOpenRead = false
                             throw IOException("simulated SFTP channel drop")
                         }
@@ -79,11 +81,10 @@ class RemoteTranscriptSidecarTest {
             val loc = sidecar.locate(TranscriptAgentKind.ANTIGRAVITY, 1234L, "D:\\Work")
             assertNotNull(loc)
             assertEquals(uuid, loc!!.sessionId)
-            assertEquals(0, execCount.get())
+            assertEquals(1, execCount.get()) // attempted exec once, fell back to discovery SFTP channel 1
             assertEquals(1, openSftpCount.get())
 
-            // Simulate the warm SFTP channel dropping right before readTail -> auto-reconnects channel 2
-            dropNextOpenRead = true
+            // Warm up read SFTP channel 2 (separate from discovery SFTP channel 1)
             val readsBeforeTail = openReadCount.get()
             val tail = sidecar.readTail(TranscriptAgentKind.ANTIGRAVITY, loc.path, 0L)
             assertEquals(2, openSftpCount.get())
@@ -98,13 +99,16 @@ class RemoteTranscriptSidecarTest {
             assertTrue(idle.events.isEmpty())
             assertEquals(readsBeforeTail + 1, openReadCount.get())
 
+            // Simulate the warm read SFTP channel dropping right before readHead -> auto-reconnects channel 3
+            dropNextOpenRead = true
             val head = sidecar.readHead(TranscriptAgentKind.ANTIGRAVITY, loc.path, tail.nextOffset)
             assertFalse(head.hasEarlier)
-            assertEquals(2, openSftpCount.get())
+            assertEquals(3, openSftpCount.get())
 
             val stepOut = sidecar.readStepOutput(TranscriptAgentKind.ANTIGRAVITY, loc.path, 5)
             assertEquals("step 5 ok", stepOut)
-            assertEquals(0, execCount.get())
+            // readTail, readHead, and readStepOutput never invoke exec()
+            assertEquals(1, execCount.get())
         } finally {
             sidecar.close()
             scope.cancel()
@@ -118,7 +122,7 @@ class RemoteTranscriptSidecarTest {
         val localSsh = object : AuthenticatedSshConnection {
             override val hostKeyFingerprint = "local-sftp"
             override suspend fun exec(command: String): SshHcExecChannel {
-                throw AssertionError("exec() must not be called")
+                throw UnsupportedOperationException("exec disabled for SFTP fallback test")
             }
 
             override suspend fun openSftp(): SshSftpChannel = LocalFsSftpChannel(home, maxPacketBytes = 32_768)
@@ -402,7 +406,7 @@ class RemoteTranscriptSidecarTest {
         val fakeSsh = object : AuthenticatedSshConnection {
             override val hostKeyFingerprint = "local-sftp"
             override suspend fun exec(command: String): SshHcExecChannel =
-                throw AssertionError("exec() must not be called")
+                throw UnsupportedOperationException("exec disabled for SFTP fallback test")
 
             override suspend fun openSftp(): SshSftpChannel {
                 val delegate = LocalFsSftpChannel(home, maxPacketBytes = 32_768)
@@ -514,7 +518,7 @@ class RemoteTranscriptSidecarTest {
         val fakeSsh = object : AuthenticatedSshConnection {
             override val hostKeyFingerprint = "local-sftp"
             override suspend fun exec(command: String): SshHcExecChannel =
-                throw AssertionError("exec() must not be called")
+                throw UnsupportedOperationException("exec disabled for SFTP fallback test")
 
             override suspend fun openSftp(): SshSftpChannel = LocalFsSftpChannel(home, maxPacketBytes = 32_768)
             override fun close() = Unit
@@ -680,6 +684,397 @@ class RemoteTranscriptSidecarTest {
         } finally {
             sidecar.close()
             scope.cancel()
+        }
+    }
+
+    @Test
+    fun posixExecLocateMatchesSftpParityAcrossAllThreeAgentsInSingleRoundTrip() = runBlocking {
+        val home = File(tempFolder.root, "home_exec_parity").apply { mkdirs() }
+        val workspace = "/home/dev/project-alpha"
+
+        // 1. 26 Antigravity logs with WAL + history + disambiguation hints
+        val agyRoot = File(home, ".gemini/antigravity-cli").apply { mkdirs() }
+        val convDir = File(agyRoot, "conversations").apply { mkdirs() }
+        val agyHistoryLines = ArrayList<String>()
+        lateinit var targetAgyUuid: String
+        lateinit var claimedAgyPath: String
+        for (i in 1..26) {
+            val uuid = String.format("11111111-2222-3333-4444-%012d", i)
+            File(convDir, "$uuid.db").writeBytes(byteArrayOf(1))
+            if (i >= 24) {
+                File(convDir, "$uuid.db-wal").writeBytes(byteArrayOf(1))
+            }
+            val logsDir = File(agyRoot, "brain/$uuid/.system_generated/logs").apply { mkdirs() }
+            val logFile = File(logsDir, "transcript.jsonl")
+            val prompt = if (i == 25) "优化远程 SSH exec 转录发现性能" else "常规历史任务 #$i"
+            val answer = if (i == 25) "已完成单次往返发现并保留 SFTP 回退" else "普通回复内容 #$i"
+            logFile.writeText(
+                """{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","content":"<USER_REQUEST>\n$prompt\n</USER_REQUEST>"}""" + "\n" +
+                    """{"step_index":1,"type":"PLANNER_RESPONSE","content":"$answer"}""" + "\n",
+                StandardCharsets.UTF_8
+            )
+            logFile.setLastModified(1_700_000_000_000L + i * 1_000L)
+            agyHistoryLines.add(
+                """{"display":"$prompt","timestamp":${1000 + i},"workspace":"$workspace","conversationId":"$uuid"}"""
+            )
+            if (i == 25) targetAgyUuid = uuid
+            if (i == 26) claimedAgyPath = logFile.absolutePath
+        }
+        File(agyRoot, "history.jsonl").writeText(agyHistoryLines.joinToString("\n") + "\n", StandardCharsets.UTF_8)
+
+        // 2. 210 Codex rollout files across days + session_index.jsonl title disambiguation
+        val codexDir = File(home, ".codex").apply { mkdirs() }
+        for (i in 1..208) {
+            val day = String.format("%02d", (i % 20) + 1)
+            val d = File(codexDir, "sessions/2026/11/$day").apply { mkdirs() }
+            val f = File(d, "rollout-2026-11-${day}T00-00-${(i % 60).toString().padStart(2, '0')}-other-$i.jsonl")
+            f.writeText(
+                """{"type":"session_meta","payload":{"id":"other-$i","cwd":"/home/dev/other"}}""" + "\n",
+                StandardCharsets.UTF_8
+            )
+            f.setLastModified(1_700_000_000_000L + i * 1_000L)
+        }
+        val codexTargetId = "01a1768f-4c9d-7812-a064-627c30562349"
+        val codexTargetDir = File(codexDir, "sessions/2026/10/26").apply { mkdirs() }
+        val codexTargetFile = File(codexTargetDir, "rollout-2026-10-26T12-54-25-$codexTargetId.jsonl").apply {
+            val pad = "x".repeat(24_000)
+            writeText(
+                """{"type":"session_meta","payload":{"id":"$codexTargetId","cwd":"$workspace","base_instructions":{"text":"$pad"}}}""" + "\n" +
+                    """{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"修复流控 credit 批处理"}]}}""" + "\n",
+                StandardCharsets.UTF_8
+            )
+            setLastModified(1_700_050_000_000L)
+        }
+        val codexSiblingId = "01a1768f-4c9d-7812-a064-627c30562350"
+        File(codexTargetDir, "rollout-2026-10-26T12-55-25-$codexSiblingId.jsonl").apply {
+            writeText(
+                """{"type":"session_meta","payload":{"id":"$codexSiblingId","cwd":"$workspace"}}""" + "\n",
+                StandardCharsets.UTF_8
+            )
+            setLastModified(1_700_060_000_000L)
+        }
+        File(codexDir, "session_index.jsonl").writeText(
+            listOf(
+                """{"id":"$codexTargetId","thread_name":"流控 credit 批处理与 JNI 优化","updated_at":"2026-10-26T04:55:36.160Z"}""",
+                """{"id":"$codexSiblingId","thread_name":"其他会话标题","updated_at":"2026-10-26T05:00:00.000Z"}"""
+            ).joinToString("\n") + "\n",
+            StandardCharsets.UTF_8
+        )
+
+        // 3. Claude multi-candidate project slug + history + tail scoring + PID lookup
+        val claudeRoot = File(home, ".claude").apply { mkdirs() }
+        val claudeSlugDir = File(claudeRoot, "projects/-home-dev-project-alpha").apply { mkdirs() }
+        val claudeA = File(claudeSlugDir, "claude-a.jsonl").apply {
+            writeText("""{"type":"user","message":{"role":"user","content":"排查 Compose 全屏重组掉帧问题"}}""" + "\n", StandardCharsets.UTF_8)
+            setLastModified(1_700_010_000_000L)
+        }
+        val claudeB = File(claudeSlugDir, "claude-b.jsonl").apply {
+            writeText("""{"type":"user","message":{"role":"user","content":"编写单元测试"}}""" + "\n", StandardCharsets.UTF_8)
+            setLastModified(1_700_020_000_000L)
+        }
+        File(claudeRoot, "history.jsonl").writeText(
+            listOf(
+                """{"project":"$workspace","sessionId":"claude-a","display":"排查 Compose 全屏重组掉帧问题"}""",
+                """{"project":"$workspace","sessionId":"claude-b","display":"编写单元测试"}"""
+            ).joinToString("\n") + "\n",
+            StandardCharsets.UTF_8
+        )
+        File(claudeRoot, "sessions").apply { mkdirs() }
+            .let { File(it, "7777.json").writeText("""{"pid":7777,"sessionId":"claude-b"}""", StandardCharsets.UTF_8) }
+
+        val execCount = AtomicInteger(0)
+        val execSftpCount = AtomicInteger(0)
+        val execSsh = object : AuthenticatedSshConnection {
+            override val hostKeyFingerprint = "posix-exec"
+            override suspend fun exec(command: String): SshHcExecChannel {
+                execCount.incrementAndGet()
+                return spawnLocalPosixExec(command, home)
+            }
+
+            override suspend fun openSftp(): SshSftpChannel {
+                execSftpCount.incrementAndGet()
+                return LocalFsSftpChannel(home)
+            }
+
+            override fun close() = Unit
+        }
+
+        val sftpRoundTrips = AtomicInteger(0)
+        val sftpOnlySsh = object : AuthenticatedSshConnection {
+            override val hostKeyFingerprint = "sftp-only"
+            override suspend fun exec(command: String): SshHcExecChannel =
+                throw UnsupportedOperationException("force SFTP")
+
+            override suspend fun openSftp(): SshSftpChannel {
+                val delegate = LocalFsSftpChannel(home)
+                return object : SshSftpChannel {
+                    override fun homeDirectory(): String = delegate.homeDirectory()
+                    override fun statOrNull(path: String): SftpEntryInfo? {
+                        sftpRoundTrips.incrementAndGet()
+                        return delegate.statOrNull(path)
+                    }
+                    override fun listDir(path: String): List<SftpEntryInfo> {
+                        sftpRoundTrips.incrementAndGet()
+                        return delegate.listDir(path)
+                    }
+                    override fun openRead(path: String): SshSftpFile {
+                        sftpRoundTrips.incrementAndGet()
+                        return delegate.openRead(path)
+                    }
+                    override fun close() = delegate.close()
+                }
+            }
+
+            override fun close() = Unit
+        }
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val execSidecar = RemoteTranscriptSidecar(execSsh, HostPlatform.UNIX, scope)
+        val sftpSidecar = RemoteTranscriptSidecar(sftpOnlySsh, HostPlatform.UNIX, scope)
+        try {
+            // Antigravity parity + single exec round trip
+            val agyHints = TranscriptLocateHints(
+                userPrompts = listOf("优化远程 SSH exec 转录发现性能"),
+                assistantAnchors = listOf("单次往返发现并保留 SFTP 回退"),
+                claimedPaths = setOf(claimedAgyPath)
+            )
+            sftpRoundTrips.set(0)
+            val agySftp = sftpSidecar.locate(TranscriptAgentKind.ANTIGRAVITY, null, workspace, agyHints)
+            val agySftpTrips = sftpRoundTrips.get()
+            execCount.set(0)
+            val agyExec = execSidecar.locate(TranscriptAgentKind.ANTIGRAVITY, null, workspace, agyHints)
+            assertNotNull(agyExec)
+            assertEquals(targetAgyUuid, agyExec!!.sessionId)
+            assertEquals(agySftp, agyExec)
+            assertEquals(1, execCount.get())
+            assertEquals(0, execSftpCount.get())
+            assertTrue("Expected SFTP fallback to require many round trips, got $agySftpTrips", agySftpTrips >= 20)
+
+            // Codex parity across 210 rollouts + single exec round trip
+            val codexHints = TranscriptLocateHints(terminalTitle = "流控 credit 批处理与 JNI 优化 | project-alpha")
+            sftpRoundTrips.set(0)
+            val codexSftp = sftpSidecar.locate(TranscriptAgentKind.CODEX, null, workspace, codexHints)
+            val codexSftpTrips = sftpRoundTrips.get()
+            execCount.set(0)
+            val codexExec = execSidecar.locate(TranscriptAgentKind.CODEX, null, workspace, codexHints)
+            assertNotNull(codexExec)
+            assertEquals(codexTargetId, codexExec!!.sessionId)
+            assertEquals(codexTargetFile.absolutePath, codexExec.path)
+            assertEquals(codexSftp, codexExec)
+            assertEquals(1, execCount.get())
+            assertEquals(0, execSftpCount.get())
+            assertTrue("Expected SFTP Codex walk over 210 files to require >= 40 round trips, got $codexSftpTrips", codexSftpTrips >= 40)
+
+            // Claude content-anchor parity + PID parity
+            val claudeHints = TranscriptLocateHints(
+                userPrompts = listOf("排查 Compose 全屏重组掉帧问题"),
+                claimedPaths = setOf(claudeB.absolutePath)
+            )
+            execCount.set(0)
+            val claudeSftp = sftpSidecar.locate(TranscriptAgentKind.CLAUDE, null, workspace, claudeHints)
+            val claudeExec = execSidecar.locate(TranscriptAgentKind.CLAUDE, null, workspace, claudeHints)
+            assertEquals(claudeSftp, claudeExec)
+            assertEquals("claude-a", claudeExec!!.sessionId)
+            assertEquals(claudeA.absolutePath, claudeExec.path)
+            assertEquals(1, execCount.get())
+
+            execCount.set(0)
+            val claudePidSftp = sftpSidecar.locate(TranscriptAgentKind.CLAUDE, 7777L, "/unrelated")
+            val claudePidExec = execSidecar.locate(TranscriptAgentKind.CLAUDE, 7777L, "/unrelated")
+            assertEquals(claudePidSftp, claudePidExec)
+            assertEquals("claude-b", claudePidExec!!.sessionId)
+            assertEquals(1, execCount.get())
+            assertEquals(0, execSftpCount.get())
+        } finally {
+            execSidecar.close()
+            sftpSidecar.close()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun execLocateFallsBackToSftpOnExecErrorMalformedJsonAndTimeout() = runBlocking {
+        val home = File(tempFolder.root, "home_fallback").apply { mkdirs() }
+        val claudeFile = File(home, ".claude/projects/-tmp-ws/sess-fb.jsonl").apply { parentFile.mkdirs() }
+        claudeFile.writeText("""{"type":"user","message":{"role":"user","content":"hi"}}""" + "\n", StandardCharsets.UTF_8)
+
+        var mode = "THROW"
+        val fakeSsh = object : AuthenticatedSshConnection {
+            override val hostKeyFingerprint = "fallback"
+            override suspend fun exec(command: String): SshHcExecChannel = when (mode) {
+                "THROW" -> throw IOException("exec channel refused")
+                "MALFORMED" -> object : SshHcExecChannel {
+                    override val input = java.io.ByteArrayInputStream("not-json-at-all\n".toByteArray())
+                    override val output = java.io.ByteArrayOutputStream()
+                    override val stderr = java.io.ByteArrayInputStream(byteArrayOf())
+                    override fun close() = Unit
+                }
+                else -> {
+                    val pipeOut = java.io.PipedOutputStream()
+                    val pipeIn = java.io.PipedInputStream(pipeOut)
+                    object : SshHcExecChannel {
+                        override val input = pipeIn
+                        override val output = java.io.ByteArrayOutputStream()
+                        override val stderr = java.io.ByteArrayInputStream(byteArrayOf())
+                        override fun close() {
+                            runCatching { pipeOut.close() }
+                            runCatching { pipeIn.close() }
+                        }
+                    }
+                }
+            }
+
+            override suspend fun openSftp(): SshSftpChannel = LocalFsSftpChannel(home)
+            override fun close() = Unit
+        }
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val sidecar = RemoteTranscriptSidecar(fakeSsh, HostPlatform.UNIX, scope, callTimeoutMs = 150L)
+        try {
+            for (m in listOf("THROW", "MALFORMED", "TIMEOUT")) {
+                mode = m
+                val loc = sidecar.locate(TranscriptAgentKind.CLAUDE, null, "/tmp/ws")
+                assertNotNull("Fallback should succeed for mode $m", loc)
+                assertEquals("sess-fb", loc!!.sessionId)
+            }
+        } finally {
+            sidecar.close()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun execLocatePassesUntrustedHintsViaStdinWithoutShellInjection() = runBlocking {
+        val home = File(tempFolder.root, "home_safe").apply { mkdirs() }
+        val sentinel = File(tempFolder.root, "pwned.txt")
+        val hostile = "\$(touch ${sentinel.absolutePath}); `touch ${sentinel.absolutePath}` ' \" \n"
+        val hints = TranscriptLocateHints(
+            userPrompts = listOf(hostile),
+            assistantAnchors = listOf(hostile),
+            claimedPaths = setOf(hostile),
+            terminalTitle = hostile
+        )
+
+        val winInv = RemoteTranscriptDiscoveryExec.buildInvocation(
+            platform = HostPlatform.WINDOWS,
+            agentKind = TranscriptAgentKind.CODEX,
+            pid = 42L,
+            cwd = hostile,
+            hints = hints
+        )
+        assertTrue("Windows command must stay well below cmd.exe 8191 limit", winInv.command.length < 1500)
+        assertFalse(winInv.command.contains("pwned.txt"))
+
+        val posixSsh = object : AuthenticatedSshConnection {
+            override val hostKeyFingerprint = "safe-posix"
+            override suspend fun exec(command: String): SshHcExecChannel {
+                assertFalse(command.contains("pwned.txt"))
+                return spawnLocalPosixExec(command, home)
+            }
+
+            override suspend fun openSftp(): SshSftpChannel = LocalFsSftpChannel(home)
+            override fun close() = Unit
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val sidecar = RemoteTranscriptSidecar(posixSsh, HostPlatform.UNIX, scope)
+        try {
+            val loc = sidecar.locate(TranscriptAgentKind.CODEX, null, hostile, hints)
+            assertNull(loc)
+            assertFalse("Hostile hints must never execute shell commands", sentinel.exists())
+        } finally {
+            sidecar.close()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun concurrentLocateNeverBlocksReadTailReadHeadOrReadStepOutput() = runBlocking<Unit> {
+        val home = File(tempFolder.root, "home_concurrent").apply { mkdirs() }
+        val agyRoot = File(home, ".gemini/antigravity-cli").apply { mkdirs() }
+        val uuid = "11111111-2222-3333-4444-555555555555"
+        val logsDir = File(agyRoot, "brain/$uuid/.system_generated/logs").apply { mkdirs() }
+        val logFile = File(logsDir, "transcript.jsonl").apply {
+            writeText(
+                """{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","content":"<USER_REQUEST>\nhello\n</USER_REQUEST>"}""" + "\n",
+                StandardCharsets.UTF_8
+            )
+        }
+        File(agyRoot, "brain/$uuid/.system_generated/steps/1").apply { mkdirs() }
+            .let { File(it, "output.txt").writeText("step 1 output", StandardCharsets.UTF_8) }
+
+        val locateEntered = java.util.concurrent.CountDownLatch(1)
+        val releaseLocate = java.util.concurrent.CountDownLatch(1)
+        val readSftpOpened = AtomicInteger(0)
+
+        val fakeSsh = object : AuthenticatedSshConnection {
+            override val hostKeyFingerprint = "concurrent"
+            override suspend fun exec(command: String): SshHcExecChannel =
+                throw UnsupportedOperationException("exercise SFTP fallback concurrency too")
+
+            override suspend fun openSftp(): SshSftpChannel {
+                val delegate = LocalFsSftpChannel(home)
+                readSftpOpened.incrementAndGet()
+                return object : SshSftpChannel by delegate {
+                    override fun listDir(path: String): List<SftpEntryInfo> {
+                        locateEntered.countDown()
+                        releaseLocate.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                        return delegate.listDir(path)
+                    }
+                }
+            }
+
+            override fun close() = Unit
+        }
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val sidecar = RemoteTranscriptSidecar(fakeSsh, HostPlatform.UNIX, scope)
+        try {
+            val locateDeferred = async(Dispatchers.IO) {
+                sidecar.locate(TranscriptAgentKind.ANTIGRAVITY, null, "/tmp/ws")
+            }
+            assertTrue(locateEntered.await(2, java.util.concurrent.TimeUnit.SECONDS))
+
+            val startNs = System.nanoTime()
+            val tail = withTimeout(1_000L) {
+                sidecar.readTail(TranscriptAgentKind.ANTIGRAVITY, logFile.absolutePath, 0L)
+            }
+            val head = withTimeout(1_000L) {
+                sidecar.readHead(TranscriptAgentKind.ANTIGRAVITY, logFile.absolutePath, tail.nextOffset)
+            }
+            val step = withTimeout(1_000L) {
+                sidecar.readStepOutput(TranscriptAgentKind.ANTIGRAVITY, logFile.absolutePath, 1)
+            }
+            val readElapsedMs = (System.nanoTime() - startNs) / 1_000_000L
+
+            assertEquals(1, tail.events.size)
+            assertFalse(head.hasEarlier)
+            assertEquals("step 1 output", step)
+            assertTrue("Concurrent reads must not wait for locate (elapsed=${readElapsedMs}ms)", readElapsedMs < 800L)
+            assertFalse("locate must still be waiting on its latch while reads finished", locateDeferred.isCompleted)
+
+            releaseLocate.countDown()
+            locateDeferred.await()
+        } finally {
+            releaseLocate.countDown()
+            sidecar.close()
+            scope.cancel()
+        }
+    }
+
+    private fun spawnLocalPosixExec(command: String, homeDir: File): SshHcExecChannel {
+        val proc = ProcessBuilder("sh", "-c", command).apply {
+            environment()["HOME"] = homeDir.absolutePath
+        }.start()
+        return object : SshHcExecChannel {
+            override val input = proc.inputStream
+            override val output = proc.outputStream
+            override val stderr = proc.errorStream
+            override fun close() {
+                runCatching { proc.outputStream.close() }
+                runCatching { proc.inputStream.close() }
+                runCatching { proc.errorStream.close() }
+                proc.destroyForcibly()
+            }
         }
     }
 

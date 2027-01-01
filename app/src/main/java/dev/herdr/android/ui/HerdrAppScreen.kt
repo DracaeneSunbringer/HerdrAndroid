@@ -144,33 +144,6 @@ import kotlinx.coroutines.launch
 @Composable
 fun HerdrAppScreen(viewModel: HerdrMainViewModel) {
     val selectedTab by viewModel.selectedTab.collectAsState()
-    val appSettings by viewModel.appSettings.collectAsState()
-    val profile by viewModel.profile.collectAsState()
-    val connectionState by viewModel.connectionState.collectAsState()
-    val allTerminals by viewModel.terminals.collectAsState()
-    val agentNodes by viewModel.agentTreeNodes.collectAsState()
-    val totalLiveCount by viewModel.totalLiveCount.collectAsState()
-    val statusFilter by viewModel.statusFilter.collectAsState()
-    val activeSession by viewModel.activeSession.collectAsState()
-    val activeSummary by viewModel.activeTerminalSummary.collectAsState()
-    val savedDesktopDims by viewModel.savedDesktopDims.collectAsState()
-    val mobilePtyTargetCols by viewModel.mobilePtyTargetCols.collectAsState()
-    val zeroTierState by viewModel.zeroTierOverlayState.collectAsState()
-    val appUpdateState by viewModel.appUpdateState.collectAsState()
-    val toastBanner by viewModel.toastBanner.collectAsState()
-    val acknowledgedDoneTurns by viewModel.acknowledgedDoneTurns.collectAsState()
-    val dispatchedReceipts by viewModel.dispatchedReceipts.collectAsState()
-    val terminalPreviews by viewModel.terminalPreviews.collectAsState()
-    val fleetDigests by viewModel.fleetDigests.collectAsState()
-    val composerStatesByAddress by viewModel.composerStatesByAddress.collectAsState()
-    val stagedAttachmentsByAddress by viewModel.stagedAttachmentsByAddress.collectAsState()
-    val queuedPromptsByAddress by viewModel.queuedPromptsByAddress.collectAsState()
-    val btwHistoryByAddress by viewModel.btwHistoryByAddress.collectAsState()
-    val viewingBtwHistoryAddress by viewModel.viewingBtwHistoryAddress.collectAsState()
-    val transcriptStatesByAddress by viewModel.transcriptStatesByAddress.collectAsState()
-    val requestInputFocusSignal by viewModel.requestInputFocusSignal.collectAsState()
-    val sequenceStatus by viewModel.sequenceStatus.collectAsState()
-    val liveTerminals = remember(allTerminals) { allTerminals.filter { it.state == "live" } }
     val context = LocalContext.current
 
     val notificationPermLauncher = rememberLauncherForActivityResult(
@@ -183,21 +156,15 @@ fun HerdrAppScreen(viewModel: HerdrMainViewModel) {
         }
     }
 
-    LaunchedEffect(toastBanner) {
-        if (toastBanner != null) {
-            delay((2200L + (toastBanner?.length ?: 0) * 45L).coerceAtMost(6000L))
-            viewModel.clearBanner()
-        }
-    }
-
-    val effectiveHostLabel = (connectionState as? ConnectionState.Connected)?.profile?.host ?: profile.host
-    val connectWithPermission: () -> Unit = {
-        if (Build.VERSION.SDK_INT >= 33 && appSettings.keepAliveInBackground) {
-            runCatching {
-                notificationPermLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+    val connectWithPermission: () -> Unit = remember(viewModel, notificationPermLauncher) {
+        {
+            if (Build.VERSION.SDK_INT >= 33 && viewModel.appSettings.value.keepAliveInBackground) {
+                runCatching {
+                    notificationPermLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                }
             }
+            viewModel.connectNow()
         }
-        viewModel.connectNow()
     }
 
     Box(
@@ -207,244 +174,359 @@ fun HerdrAppScreen(viewModel: HerdrMainViewModel) {
             .imePadding()
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            val showUpdate = selectedTab != WorkspaceTab.TERMINAL && (
-                appUpdateState.status == UpdateStatus.AVAILABLE ||
-                    appUpdateState.status == UpdateStatus.DOWNLOADING ||
-                    appUpdateState.status == UpdateStatus.READY_TO_INSTALL
-                )
-            AnimatedVisibility(visible = showUpdate) {
-                val rel = appUpdateState.latestRelease
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 16.dp, end = 16.dp, top = 8.dp)
-                        .clip(HerdrShapes.Control)
-                        .background(HerdrColors.Surface)
-                        .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    StatusDot(HerdrColors.Done, 7.dp)
-                    Spacer(modifier = Modifier.width(10.dp))
-                    OneLine(
-                        text = when (appUpdateState.status) {
-                            UpdateStatus.DOWNLOADING -> "正在下载 ${rel?.tagName.orEmpty()} · ${appUpdateState.downloadProgressPercent}%"
-                            UpdateStatus.READY_TO_INSTALL -> "${rel?.tagName.orEmpty()} 已下载，可安装"
-                            else -> "新版本 ${rel?.tagName.orEmpty()} 可用"
-                        },
-                        style = HerdrType.Label,
-                        color = HerdrColors.Foreground,
-                        modifier = Modifier.weight(1f)
-                    )
-                    if (appUpdateState.status != UpdateStatus.DOWNLOADING) {
-                        HerdrButton(
-                            text = if (appUpdateState.status == UpdateStatus.READY_TO_INSTALL) "安装" else "更新",
-                            onClick = { viewModel.downloadAndInstallUpdate(context) },
-                            kind = HerdrButtonKind.Tonal,
-                            compact = true
-                        )
-                    }
-                }
-            }
+            UpdateBannerOverlay(
+                viewModel = viewModel,
+                allowVisible = selectedTab != WorkspaceTab.TERMINAL
+            )
 
             Box(modifier = Modifier.weight(1f)) {
                 when (selectedTab) {
-                    WorkspaceTab.AGENTS -> FleetInboxPane(
-                        nodes = agentNodes,
-                        allTerminals = allTerminals,
-                        totalLiveCount = totalLiveCount,
-                        connectionState = connectionState,
-                        hostLabel = effectiveHostLabel,
-                        activeTerminalAddress = activeSession?.address,
-                        currentFilter = statusFilter,
-                        acknowledgedDoneTurns = acknowledgedDoneTurns,
-                        dispatchedReceipts = dispatchedReceipts,
-                        terminalPreviews = terminalPreviews,
-                        fleetDigests = fleetDigests,
-                        onSelectFilter = viewModel::setStatusFilter,
-                        onRefresh = viewModel::refreshTerminals,
-                        onOpenSettings = { viewModel.selectTab(WorkspaceTab.SETTINGS) },
-                        onOpenConnection = { viewModel.selectTab(WorkspaceTab.CONNECTION) },
-                        onCardClick = { viewModel.attachTerminal(it, appSettings.defaultAttachMode) },
-                        onWriteNextInstruction = viewModel::openTerminalAndFocusInput,
-                        onQuickDispatch = viewModel::quickDispatchToTerminal,
-                        onAcknowledgeDone = viewModel::markTerminalDoneAcknowledged,
-                        onConnectNow = connectWithPermission,
-                        onEnterDemoMode = {
-                            viewModel.applyPreset(true)
-                            viewModel.connectNow()
-                        }
+                    WorkspaceTab.AGENTS -> FleetInboxPaneContainer(
+                        viewModel = viewModel,
+                        onConnectNow = connectWithPermission
                     )
 
-                    WorkspaceTab.TERMINAL -> {
-                        val activeComposerState = activeSession?.address?.let { composerStatesByAddress[it] }
-                        AgentWorkbenchPane(
-                        session = activeSession,
-                        summary = activeSummary,
-                        allLiveTerminals = liveTerminals,
-                        acknowledgedDoneTurns = acknowledgedDoneTurns,
-                        draftText = activeComposerState?.draftText.orEmpty(),
-                        draftRevision = activeComposerState?.draftRevision ?: 0L,
-                        composerSendStatus = activeComposerState?.sendStatus ?: ComposerSendStatus.Idle,
-                        dispatchedReceipt = activeSession?.address?.let { dispatchedReceipts[it] },
-                        stagedAttachments = activeSession?.address?.let { stagedAttachmentsByAddress[it] }.orEmpty(),
-                        queuedPrompts = activeSession?.address?.let { queuedPromptsByAddress[it] }.orEmpty(),
-                        requestInputFocusSignal = requestInputFocusSignal,
-                        sequenceStatus = sequenceStatus,
-                        appSettings = appSettings,
-                        savedDesktopDims = savedDesktopDims,
-                        mobilePtyTargetCols = mobilePtyTargetCols,
-                        onNavigateBack = { viewModel.navigateBack() },
-                        onSwitchTerminal = { target -> viewModel.attachTerminal(target, appSettings.defaultAttachMode) },
-                        onUpdateDraft = { text ->
-                            activeSession?.address?.let { addr -> viewModel.updateDraftForTerminal(addr, text) }
-                        },
-                        onClearComposerSendError = {
-                            activeSession?.address?.let { addr -> viewModel.clearComposerSendError(addr) }
-                        },
-                        onUploadImages = { uris -> viewModel.uploadImagesToActiveTerminal(context, uris) },
-                        onRemoveAttachment = { attachmentId ->
-                            activeSession?.address?.let { addr -> viewModel.removeStagedAttachment(addr, attachmentId) }
-                        },
-                        onSendSubmission = viewModel::sendTerminalSubmission,
-                        onEnqueuePrompt = viewModel::enqueuePromptForActiveTerminal,
-                        onSendQueuedPromptNow = { itemId ->
-                            activeSession?.address?.let { addr -> viewModel.sendQueuedPromptNow(addr, itemId) }
-                        },
-                        onEditQueuedPrompt = { itemId ->
-                            activeSession?.address?.let { addr -> viewModel.editQueuedPrompt(addr, itemId) }
-                        },
-                        onRemoveQueuedPrompt = { itemId ->
-                            activeSession?.address?.let { addr -> viewModel.removeQueuedPrompt(addr, itemId) }
-                        },
-                        onMoveQueuedPromptToTop = { itemId ->
-                            activeSession?.address?.let { addr -> viewModel.moveQueuedPromptToTop(addr, itemId) }
-                        },
-                        onSyncLiveAgentStatus = { status, turn ->
-                            activeSession?.address?.let { addr -> viewModel.syncLiveAgentStatus(addr, status, turn) }
-                        },
-                        onTakeoverPtyWidth = viewModel::takeoverPtyWidth,
-                        onReleasePtyWidth = viewModel::releasePtyWidth,
-                        onSendLine = viewModel::sendTerminalLine,
-                        onSendSpecialKey = viewModel::sendSpecialKey,
-                        onInterrupt = viewModel::interruptActiveTerminal,
-                        onCancelSequence = viewModel::cancelActiveSequence,
-                        onSubmitAgyAskAnswer = viewModel::submitAgyAskAnswer,
-                        onNavigateAgyAsk = viewModel::navigateAgyAsk,
-                        onCycleAgyModeTo = viewModel::cycleAgyModeTo,
-                        onRunAgySlashCommand = viewModel::runAgySlashCommand,
-                        onSelectAgyModalItem = viewModel::selectAgyModalItem,
-                        onStepAgyModalValue = viewModel::stepAgyModalValue,
-                        onSwitchAgyModalTab = viewModel::switchAgyModalTab,
-                        onFilterAgyModal = viewModel::filterAgyModal,
-                        onSendAgyModalKey = viewModel::sendAgyModalKey,
-                        onCloseAgyModal = viewModel::closeAgyModal,
-                        onSendAgyBtwQuestion = viewModel::sendBtwQuestion,
-                        onDismissAgyBtw = viewModel::dismissBtwCard,
-                        onToggleAgyBtwExpand = viewModel::toggleBtwExpand,
-                        btwHistory = activeSession?.address?.let { btwHistoryByAddress[it] }.orEmpty(),
-                        isViewingBtwHistory = activeSession?.address != null && viewingBtwHistoryAddress == activeSession?.address,
-                        onSyncLiveBtwCard = { card ->
-                            activeSession?.address?.let { addr -> viewModel.syncLiveBtwCard(addr, card) }
-                        },
-                        onOpenBtwHistory = viewModel::openBtwHistoryViewer,
-                        cachedReaderBlocks = activeSession?.address?.let(viewModel::getCachedReaderBlocks).orEmpty(),
-                        onUpdateCachedReaderBlocks = { blocks ->
-                            activeSession?.address?.let { addr -> viewModel.updateCachedReaderBlocks(addr, blocks) }
-                        },
-                        transcriptState = activeSession?.address?.let { transcriptStatesByAddress[it] },
-                        onRequestTranscriptSync = { dialect, forceRelocate ->
-                            activeSession?.address?.let { addr ->
-                                viewModel.syncTerminalTranscript(addr, dialect, forceRelocate)
-                            }
-                        },
-                        onLoadEarlierTranscript = {
-                            activeSession?.address?.let { addr -> viewModel.loadEarlierTranscriptTurns(addr) }
-                        },
-                        onLoadTranscriptStepOutput = { stepIndex ->
-                            activeSession?.address?.let { addr -> viewModel.loadTranscriptStepOutput(addr, stepIndex) }
-                        },
-                        onPickTerminal = { viewModel.selectTab(WorkspaceTab.AGENTS) }
-                        )
-                    }
+                    WorkspaceTab.TERMINAL -> AgentWorkbenchPaneContainer(
+                        viewModel = viewModel
+                    )
 
-                    WorkspaceTab.CONNECTION -> Column(modifier = Modifier.fillMaxSize()) {
-                        SubPageTopBar(title = "连接", onBack = { viewModel.selectTab(WorkspaceTab.AGENTS) })
-                        ConnectionAndDiagnosticsPane(
-                            profile = profile,
-                            appSettings = appSettings,
-                            connectionState = connectionState,
-                            zeroTierState = zeroTierState,
-                            agentCount = totalLiveCount,
-                            onUpdateProfile = viewModel::updateProfile,
-                            onUpdateAppSettings = viewModel::updateAppSettings,
-                            onApplyLanPreset = viewModel::applyLanPreset,
-                            onApplyPreset = viewModel::applyPreset,
-                            onOpenSettings = { viewModel.selectTab(WorkspaceTab.SETTINGS) },
-                            onShowBanner = viewModel::showBanner,
-                            onConnect = connectWithPermission,
-                            onRefreshTerminals = viewModel::refreshTerminals,
-                            onDisconnect = viewModel::disconnectNow,
-                            onJumpToAgents = { viewModel.selectTab(WorkspaceTab.AGENTS) }
-                        )
-                    }
+                    WorkspaceTab.CONNECTION -> ConnectionPaneContainer(
+                        viewModel = viewModel,
+                        onConnect = connectWithPermission
+                    )
 
-                    WorkspaceTab.SETTINGS -> Column(modifier = Modifier.fillMaxSize()) {
-                        SubPageTopBar(title = "设置", onBack = { viewModel.navigateBack() })
-                        DefaultSettingsPane(
-                            profile = profile,
-                            appSettings = appSettings,
-                            mobilePtyTargetCols = mobilePtyTargetCols,
-                            zeroTierState = zeroTierState,
-                            appUpdateState = appUpdateState,
-                            onUpdateProfile = viewModel::updateProfile,
-                            onUpdateAppSettings = viewModel::updateAppSettings,
-                            onSetDefaultMobilePtyCols = viewModel::setDefaultMobilePtyCols,
-                            onImportZtIdentity = viewModel::importZeroTierIdentity,
-                            onExportZtIdentity = viewModel::exportZeroTierIdentity,
-                            onImportCustomPlanet = viewModel::importCustomPlanet,
-                            onResetBuiltInPlanet = viewModel::resetBuiltInPlanet,
-                            onCheckForUpdates = { viewModel.checkForUpdates(silentIfUpToDate = false) },
-                            onDownloadAndInstallUpdate = { viewModel.downloadAndInstallUpdate(context) },
-                            onShowBanner = viewModel::showBanner
-                        )
-                    }
+                    WorkspaceTab.SETTINGS -> SettingsPaneContainer(
+                        viewModel = viewModel
+                    )
                 }
             }
         }
 
-        // Snackbar-style toast: floats above content, never pushes layout.
-        AnimatedVisibility(
-            visible = toastBanner != null,
+        ToastBannerOverlay(
+            viewModel = viewModel,
+            isTerminalTab = selectedTab == WorkspaceTab.TERMINAL,
+            modifier = Modifier.align(Alignment.BottomCenter)
+        )
+    }
+}
+
+@Composable
+private fun UpdateBannerOverlay(
+    viewModel: HerdrMainViewModel,
+    allowVisible: Boolean
+) {
+    val appUpdateState by viewModel.appUpdateState.collectAsState()
+    val context = LocalContext.current
+    val showUpdate = allowVisible && (
+        appUpdateState.status == UpdateStatus.AVAILABLE ||
+            appUpdateState.status == UpdateStatus.DOWNLOADING ||
+            appUpdateState.status == UpdateStatus.READY_TO_INSTALL
+        )
+    AnimatedVisibility(visible = showUpdate) {
+        val rel = appUpdateState.latestRelease
+        Row(
             modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(
-                    start = 16.dp,
-                    end = 16.dp,
-                    bottom = if (selectedTab == WorkspaceTab.TERMINAL) 132.dp else 24.dp
-                )
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp)
+                .clip(HerdrShapes.Control)
+                .background(HerdrColors.Surface)
+                .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            val msg = toastBanner.orEmpty()
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(HerdrShapes.Control)
-                    .background(HerdrColors.Foreground)
-                    .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
-                    .clickable(role = Role.Button) { viewModel.clearBanner() }
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = msg,
-                    style = HerdrType.Label,
-                    color = HerdrColors.Canvas,
-                    fontWeight = FontWeight.Normal,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
+            StatusDot(HerdrColors.Done, 7.dp)
+            Spacer(modifier = Modifier.width(10.dp))
+            OneLine(
+                text = when (appUpdateState.status) {
+                    UpdateStatus.DOWNLOADING -> "正在下载 ${rel?.tagName.orEmpty()} · ${appUpdateState.downloadProgressPercent}%"
+                    UpdateStatus.READY_TO_INSTALL -> "${rel?.tagName.orEmpty()} 已下载，可安装"
+                    else -> "新版本 ${rel?.tagName.orEmpty()} 可用"
+                },
+                style = HerdrType.Label,
+                color = HerdrColors.Foreground,
+                modifier = Modifier.weight(1f)
+            )
+            if (appUpdateState.status != UpdateStatus.DOWNLOADING) {
+                HerdrButton(
+                    text = if (appUpdateState.status == UpdateStatus.READY_TO_INSTALL) "安装" else "更新",
+                    onClick = { viewModel.downloadAndInstallUpdate(context) },
+                    kind = HerdrButtonKind.Tonal,
+                    compact = true
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun ToastBannerOverlay(
+    viewModel: HerdrMainViewModel,
+    isTerminalTab: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val toastBanner by viewModel.toastBanner.collectAsState()
+    LaunchedEffect(toastBanner) {
+        if (toastBanner != null) {
+            delay((2200L + (toastBanner?.length ?: 0) * 45L).coerceAtMost(6000L))
+            viewModel.clearBanner()
+        }
+    }
+
+    // Snackbar-style toast: floats above content, never pushes layout.
+    AnimatedVisibility(
+        visible = toastBanner != null,
+        modifier = modifier.padding(
+            start = 16.dp,
+            end = 16.dp,
+            bottom = if (isTerminalTab) 132.dp else 24.dp
+        )
+    ) {
+        val msg = toastBanner.orEmpty()
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(HerdrShapes.Control)
+                .background(HerdrColors.Foreground)
+                .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
+                .clickable(role = Role.Button) { viewModel.clearBanner() }
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = msg,
+                style = HerdrType.Label,
+                color = HerdrColors.Canvas,
+                fontWeight = FontWeight.Normal,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun FleetInboxPaneContainer(
+    viewModel: HerdrMainViewModel,
+    onConnectNow: () -> Unit
+) {
+    val agentNodes by viewModel.agentTreeNodes.collectAsState()
+    val allTerminals by viewModel.terminals.collectAsState()
+    val totalLiveCount by viewModel.totalLiveCount.collectAsState()
+    val connectionState by viewModel.connectionState.collectAsState()
+    val profile by viewModel.profile.collectAsState()
+    val activeSession by viewModel.activeSession.collectAsState()
+    val statusFilter by viewModel.statusFilter.collectAsState()
+    val acknowledgedDoneTurns by viewModel.acknowledgedDoneTurns.collectAsState()
+    val dispatchedReceipts by viewModel.dispatchedReceipts.collectAsState()
+    val terminalPreviews by viewModel.terminalPreviews.collectAsState()
+    val fleetDigests by viewModel.fleetDigests.collectAsState()
+    val effectiveHostLabel = (connectionState as? ConnectionState.Connected)?.profile?.host ?: profile.host
+
+    FleetInboxPane(
+        nodes = agentNodes,
+        allTerminals = allTerminals,
+        totalLiveCount = totalLiveCount,
+        connectionState = connectionState,
+        hostLabel = effectiveHostLabel,
+        activeTerminalAddress = activeSession?.address,
+        currentFilter = statusFilter,
+        acknowledgedDoneTurns = acknowledgedDoneTurns,
+        dispatchedReceipts = dispatchedReceipts,
+        terminalPreviews = terminalPreviews,
+        fleetDigests = fleetDigests,
+        onSelectFilter = viewModel::setStatusFilter,
+        onRefresh = viewModel::refreshTerminals,
+        onOpenSettings = { viewModel.selectTab(WorkspaceTab.SETTINGS) },
+        onOpenConnection = { viewModel.selectTab(WorkspaceTab.CONNECTION) },
+        onCardClick = { viewModel.attachTerminal(it, viewModel.appSettings.value.defaultAttachMode) },
+        onWriteNextInstruction = viewModel::openTerminalAndFocusInput,
+        onQuickDispatch = viewModel::quickDispatchToTerminal,
+        onAcknowledgeDone = viewModel::markTerminalDoneAcknowledged,
+        onConnectNow = onConnectNow,
+        onEnterDemoMode = {
+            viewModel.applyPreset(true)
+            viewModel.connectNow()
+        }
+    )
+}
+
+@Composable
+private fun AgentWorkbenchPaneContainer(
+    viewModel: HerdrMainViewModel
+) {
+    val context = LocalContext.current
+    val activeSession by viewModel.activeSession.collectAsState()
+    val activeSummary by viewModel.activeTerminalSummary.collectAsState()
+    val allTerminals by viewModel.terminals.collectAsState()
+    val liveTerminals = remember(allTerminals) { allTerminals.filter { it.state == "live" } }
+    val acknowledgedDoneTurns by viewModel.acknowledgedDoneTurns.collectAsState()
+    val dispatchedReceipts by viewModel.dispatchedReceipts.collectAsState()
+    val composerStatesByAddress by viewModel.composerStatesByAddress.collectAsState()
+    val stagedAttachmentsByAddress by viewModel.stagedAttachmentsByAddress.collectAsState()
+    val queuedPromptsByAddress by viewModel.queuedPromptsByAddress.collectAsState()
+    val requestInputFocusSignal by viewModel.requestInputFocusSignal.collectAsState()
+    val sequenceStatus by viewModel.sequenceStatus.collectAsState()
+    val appSettings by viewModel.appSettings.collectAsState()
+    val savedDesktopDims by viewModel.savedDesktopDims.collectAsState()
+    val mobilePtyTargetCols by viewModel.mobilePtyTargetCols.collectAsState()
+    val btwHistoryByAddress by viewModel.btwHistoryByAddress.collectAsState()
+    val viewingBtwHistoryAddress by viewModel.viewingBtwHistoryAddress.collectAsState()
+    val transcriptStatesByAddress by viewModel.transcriptStatesByAddress.collectAsState()
+    val activeComposerState = activeSession?.address?.let { composerStatesByAddress[it] }
+
+    AgentWorkbenchPane(
+        session = activeSession,
+        summary = activeSummary,
+        allLiveTerminals = liveTerminals,
+        acknowledgedDoneTurns = acknowledgedDoneTurns,
+        draftText = activeComposerState?.draftText.orEmpty(),
+        draftRevision = activeComposerState?.draftRevision ?: 0L,
+        composerSendStatus = activeComposerState?.sendStatus ?: ComposerSendStatus.Idle,
+        dispatchedReceipt = activeSession?.address?.let { dispatchedReceipts[it] },
+        stagedAttachments = activeSession?.address?.let { stagedAttachmentsByAddress[it] }.orEmpty(),
+        queuedPrompts = activeSession?.address?.let { queuedPromptsByAddress[it] }.orEmpty(),
+        requestInputFocusSignal = requestInputFocusSignal,
+        sequenceStatus = sequenceStatus,
+        appSettings = appSettings,
+        savedDesktopDims = savedDesktopDims,
+        mobilePtyTargetCols = mobilePtyTargetCols,
+        onNavigateBack = { viewModel.navigateBack() },
+        onSwitchTerminal = { target -> viewModel.attachTerminal(target, appSettings.defaultAttachMode) },
+        onUpdateDraft = { text ->
+            activeSession?.address?.let { addr -> viewModel.updateDraftForTerminal(addr, text) }
+        },
+        onClearComposerSendError = {
+            activeSession?.address?.let { addr -> viewModel.clearComposerSendError(addr) }
+        },
+        onUploadImages = { uris -> viewModel.uploadImagesToActiveTerminal(context, uris) },
+        onRemoveAttachment = { attachmentId ->
+            activeSession?.address?.let { addr -> viewModel.removeStagedAttachment(addr, attachmentId) }
+        },
+        onSendSubmission = viewModel::sendTerminalSubmission,
+        onEnqueuePrompt = viewModel::enqueuePromptForActiveTerminal,
+        onSendQueuedPromptNow = { itemId ->
+            activeSession?.address?.let { addr -> viewModel.sendQueuedPromptNow(addr, itemId) }
+        },
+        onEditQueuedPrompt = { itemId ->
+            activeSession?.address?.let { addr -> viewModel.editQueuedPrompt(addr, itemId) }
+        },
+        onRemoveQueuedPrompt = { itemId ->
+            activeSession?.address?.let { addr -> viewModel.removeQueuedPrompt(addr, itemId) }
+        },
+        onMoveQueuedPromptToTop = { itemId ->
+            activeSession?.address?.let { addr -> viewModel.moveQueuedPromptToTop(addr, itemId) }
+        },
+        onSyncLiveAgentStatus = { status, turn ->
+            activeSession?.address?.let { addr -> viewModel.syncLiveAgentStatus(addr, status, turn) }
+        },
+        onTakeoverPtyWidth = viewModel::takeoverPtyWidth,
+        onReleasePtyWidth = viewModel::releasePtyWidth,
+        onSendLine = viewModel::sendTerminalLine,
+        onSendSpecialKey = viewModel::sendSpecialKey,
+        onInterrupt = viewModel::interruptActiveTerminal,
+        onCancelSequence = viewModel::cancelActiveSequence,
+        onSubmitAgyAskAnswer = viewModel::submitAgyAskAnswer,
+        onNavigateAgyAsk = viewModel::navigateAgyAsk,
+        onCycleAgyModeTo = viewModel::cycleAgyModeTo,
+        onRunAgySlashCommand = viewModel::runAgySlashCommand,
+        onSelectAgyModalItem = viewModel::selectAgyModalItem,
+        onStepAgyModalValue = viewModel::stepAgyModalValue,
+        onSwitchAgyModalTab = viewModel::switchAgyModalTab,
+        onFilterAgyModal = viewModel::filterAgyModal,
+        onSendAgyModalKey = viewModel::sendAgyModalKey,
+        onCloseAgyModal = viewModel::closeAgyModal,
+        onSendAgyBtwQuestion = viewModel::sendBtwQuestion,
+        onDismissAgyBtw = viewModel::dismissBtwCard,
+        onToggleAgyBtwExpand = viewModel::toggleBtwExpand,
+        btwHistory = activeSession?.address?.let { btwHistoryByAddress[it] }.orEmpty(),
+        isViewingBtwHistory = activeSession?.address != null && viewingBtwHistoryAddress == activeSession?.address,
+        onSyncLiveBtwCard = { card ->
+            activeSession?.address?.let { addr -> viewModel.syncLiveBtwCard(addr, card) }
+        },
+        onOpenBtwHistory = viewModel::openBtwHistoryViewer,
+        cachedReaderBlocks = activeSession?.address?.let(viewModel::getCachedReaderBlocks).orEmpty(),
+        onUpdateCachedReaderBlocks = { blocks ->
+            activeSession?.address?.let { addr -> viewModel.updateCachedReaderBlocks(addr, blocks) }
+        },
+        transcriptState = activeSession?.address?.let { transcriptStatesByAddress[it] },
+        onRequestTranscriptSync = { dialect, forceRelocate ->
+            activeSession?.address?.let { addr ->
+                viewModel.syncTerminalTranscript(addr, dialect, forceRelocate)
+            }
+        },
+        onLoadEarlierTranscript = {
+            activeSession?.address?.let { addr -> viewModel.loadEarlierTranscriptTurns(addr) }
+        },
+        onLoadTranscriptStepOutput = { stepIndex ->
+            activeSession?.address?.let { addr -> viewModel.loadTranscriptStepOutput(addr, stepIndex) }
+        },
+        onPickTerminal = { viewModel.selectTab(WorkspaceTab.AGENTS) }
+    )
+}
+
+@Composable
+private fun ConnectionPaneContainer(
+    viewModel: HerdrMainViewModel,
+    onConnect: () -> Unit
+) {
+    val profile by viewModel.profile.collectAsState()
+    val appSettings by viewModel.appSettings.collectAsState()
+    val connectionState by viewModel.connectionState.collectAsState()
+    val zeroTierState by viewModel.zeroTierOverlayState.collectAsState()
+    val totalLiveCount by viewModel.totalLiveCount.collectAsState()
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        SubPageTopBar(title = "连接", onBack = { viewModel.selectTab(WorkspaceTab.AGENTS) })
+        ConnectionAndDiagnosticsPane(
+            profile = profile,
+            appSettings = appSettings,
+            connectionState = connectionState,
+            zeroTierState = zeroTierState,
+            agentCount = totalLiveCount,
+            onUpdateProfile = viewModel::updateProfile,
+            onUpdateAppSettings = viewModel::updateAppSettings,
+            onApplyLanPreset = viewModel::applyLanPreset,
+            onApplyPreset = viewModel::applyPreset,
+            onOpenSettings = { viewModel.selectTab(WorkspaceTab.SETTINGS) },
+            onShowBanner = viewModel::showBanner,
+            onConnect = onConnect,
+            onRefreshTerminals = viewModel::refreshTerminals,
+            onDisconnect = viewModel::disconnectNow,
+            onJumpToAgents = { viewModel.selectTab(WorkspaceTab.AGENTS) }
+        )
+    }
+}
+
+@Composable
+private fun SettingsPaneContainer(
+    viewModel: HerdrMainViewModel
+) {
+    val context = LocalContext.current
+    val profile by viewModel.profile.collectAsState()
+    val appSettings by viewModel.appSettings.collectAsState()
+    val mobilePtyTargetCols by viewModel.mobilePtyTargetCols.collectAsState()
+    val zeroTierState by viewModel.zeroTierOverlayState.collectAsState()
+    val appUpdateState by viewModel.appUpdateState.collectAsState()
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        SubPageTopBar(title = "设置", onBack = { viewModel.navigateBack() })
+        DefaultSettingsPane(
+            profile = profile,
+            appSettings = appSettings,
+            mobilePtyTargetCols = mobilePtyTargetCols,
+            zeroTierState = zeroTierState,
+            appUpdateState = appUpdateState,
+            onUpdateProfile = viewModel::updateProfile,
+            onUpdateAppSettings = viewModel::updateAppSettings,
+            onSetDefaultMobilePtyCols = viewModel::setDefaultMobilePtyCols,
+            onImportZtIdentity = viewModel::importZeroTierIdentity,
+            onExportZtIdentity = viewModel::exportZeroTierIdentity,
+            onImportCustomPlanet = viewModel::importCustomPlanet,
+            onResetBuiltInPlanet = viewModel::resetBuiltInPlanet,
+            onCheckForUpdates = { viewModel.checkForUpdates(silentIfUpToDate = false) },
+            onDownloadAndInstallUpdate = { viewModel.downloadAndInstallUpdate(context) },
+            onShowBanner = viewModel::showBanner
+        )
     }
 }
 

@@ -41,10 +41,12 @@ class RemoteTranscriptSidecar(
     private val callTimeoutMs: Long = 12_000L
 ) : Closeable {
 
-    private val mutex = Mutex()
+    private val readMutex = Mutex()
+    private val discoveryMutex = Mutex()
     private val closed = AtomicBoolean(false)
 
-    @Volatile private var sftpChannel: SshSftpChannel? = null
+    @Volatile private var readSftpChannel: SshSftpChannel? = null
+    @Volatile private var discoverySftpChannel: SshSftpChannel? = null
     private val hydratedAgyStepCache = object : LinkedHashMap<String, TranscriptRawEvent>(256, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, TranscriptRawEvent>?): Boolean =
             size > 512
@@ -55,8 +57,18 @@ class RemoteTranscriptSidecar(
         pid: Long?,
         cwd: String,
         hints: TranscriptLocateHints = TranscriptLocateHints()
-    ): TranscriptLocation? = withSftp { sftp ->
-        locateInternal(sftp, agentKind, pid, cwd, hints)
+    ): TranscriptLocation? {
+        check(!closed.get()) { "Transcript sidecar is closed" }
+        when (val execOutcome = tryLocateViaExec(agentKind, pid, cwd, hints)) {
+            is RemoteTranscriptDiscoveryExec.ParseResult.Found -> return execOutcome.location
+            is RemoteTranscriptDiscoveryExec.ParseResult.NotFound -> return null
+            is RemoteTranscriptDiscoveryExec.ParseResult.Invalid -> {
+                // Fall back to SFTP discovery on a dedicated discovery lock & channel.
+            }
+        }
+        return withDiscoverySftp { sftp ->
+            locateInternal(sftp, agentKind, pid, cwd, hints)
+        }
     }
 
     suspend fun readTail(
@@ -65,7 +77,7 @@ class RemoteTranscriptSidecar(
         offset: Long,
         windowBytes: Long = DEFAULT_WINDOW_BYTES,
         minInitialTurns: Int = MIN_INITIAL_USER_TURNS
-    ): TranscriptChunkResult = withSftp { sftp ->
+    ): TranscriptChunkResult = withReadSftp { sftp ->
         handleTail(
             sftp = sftp,
             agentKind = agentKind,
@@ -81,7 +93,7 @@ class RemoteTranscriptSidecar(
         path: String,
         beforeOffset: Long,
         windowBytes: Long = DEFAULT_WINDOW_BYTES
-    ): TranscriptChunkResult = withSftp { sftp ->
+    ): TranscriptChunkResult = withReadSftp { sftp ->
         handleHead(sftp, agentKind, path, beforeOffset, windowBytes.coerceIn(65_536L, 8_388_608L))
     }
 
@@ -89,17 +101,100 @@ class RemoteTranscriptSidecar(
         agentKind: TranscriptAgentKind,
         path: String,
         stepIndex: Int
-    ): String = withSftp { sftp ->
+    ): String = withReadSftp { sftp ->
         handleStep(sftp, agentKind, path, stepIndex)
     }
 
-    private suspend fun <T> withSftp(block: (SshSftpChannel) -> T): T = mutex.withLock {
+    private suspend fun tryLocateViaExec(
+        agentKind: TranscriptAgentKind,
+        pid: Long?,
+        cwd: String,
+        hints: TranscriptLocateHints
+    ): RemoteTranscriptDiscoveryExec.ParseResult {
+        val invocation = RemoteTranscriptDiscoveryExec.buildInvocation(
+            platform = platform,
+            agentKind = agentKind,
+            pid = pid,
+            cwd = cwd,
+            hints = hints
+        )
+        var channel: SshHcExecChannel? = null
+        val timedOut = AtomicBoolean(false)
+        val watchdog = scope.launch(Dispatchers.IO) {
+            delay(callTimeoutMs)
+            timedOut.set(true)
+            runCatching { channel?.close() }
+        }
+        return try {
+            withContext(Dispatchers.IO) {
+                val ch = ssh.exec(invocation.command)
+                channel = ch
+                if (closed.get() || timedOut.get()) {
+                    runCatching { ch.close() }
+                    return@withContext RemoteTranscriptDiscoveryExec.ParseResult.Invalid("sidecar closed or timed out")
+                }
+                ch.output.write(invocation.stdinBytes)
+                ch.output.flush()
+                runCatching { ch.output.close() }
+
+                val stdout = readBoundedUtf8(ch.input, MAX_EXEC_LOCATE_STDOUT_BYTES)
+                if (timedOut.get()) {
+                    return@withContext RemoteTranscriptDiscoveryExec.ParseResult.Invalid("exec discovery timed out")
+                }
+                RemoteTranscriptDiscoveryExec.parseStdout(stdout, agentKind)
+            }
+        } catch (err: CancellationException) {
+            runCatching { channel?.close() }
+            throw err
+        } catch (err: Exception) {
+            RemoteTranscriptDiscoveryExec.ParseResult.Invalid(err.message ?: err.javaClass.simpleName)
+        } finally {
+            watchdog.cancel()
+            runCatching { channel?.close() }
+        }
+    }
+
+    private fun readBoundedUtf8(input: java.io.InputStream, maxBytes: Int): String {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(4096)
+        var total = 0
+        while (total < maxBytes) {
+            val n = input.read(buf, 0, minOf(buf.size, maxBytes - total))
+            if (n < 0) break
+            if (n > 0) {
+                out.write(buf, 0, n)
+                total += n
+            }
+        }
+        return String(out.toByteArray(), StandardCharsets.UTF_8)
+    }
+
+    private suspend fun <T> withReadSftp(block: (SshSftpChannel) -> T): T = withSftpSlot(
+        lock = readMutex,
+        getChannel = { readSftpChannel },
+        setChannel = { readSftpChannel = it },
+        block = block
+    )
+
+    private suspend fun <T> withDiscoverySftp(block: (SshSftpChannel) -> T): T = withSftpSlot(
+        lock = discoveryMutex,
+        getChannel = { discoverySftpChannel },
+        setChannel = { discoverySftpChannel = it },
+        block = block
+    )
+
+    private suspend fun <T> withSftpSlot(
+        lock: Mutex,
+        getChannel: () -> SshSftpChannel?,
+        setChannel: (SshSftpChannel?) -> Unit,
+        block: (SshSftpChannel) -> T
+    ): T = lock.withLock {
         check(!closed.get()) { "Transcript sidecar is closed" }
-        var wasWarm = sftpChannel != null
+        var wasWarm = getChannel() != null
         var attempt = 0
         while (true) {
             attempt++
-            val channel = ensureSftpLocked()
+            val channel = ensureSftpLocked(getChannel, setChannel)
             val watchdog = scope.launch(Dispatchers.IO) {
                 delay(callTimeoutMs)
                 runCatching { channel.close() }
@@ -109,10 +204,10 @@ class RemoteTranscriptSidecar(
                     block(channel)
                 }
             } catch (err: CancellationException) {
-                closeChannelLocked()
+                closeChannelLocked(getChannel, setChannel)
                 throw err
             } catch (err: Exception) {
-                closeChannelLocked()
+                closeChannelLocked(getChannel, setChannel)
                 if (wasWarm && attempt == 1 && !closed.get()) {
                     wasWarm = false
                     continue
@@ -126,11 +221,14 @@ class RemoteTranscriptSidecar(
         throw IOException("Unreachable")
     }
 
-    private suspend fun ensureSftpLocked(): SshSftpChannel {
-        sftpChannel?.let { return it }
+    private suspend fun ensureSftpLocked(
+        getChannel: () -> SshSftpChannel?,
+        setChannel: (SshSftpChannel?) -> Unit
+    ): SshSftpChannel {
+        getChannel()?.let { return it }
         val opener = scope.launch(Dispatchers.IO) {
             delay(initTimeoutMs)
-            closeChannelLocked()
+            closeChannelLocked(getChannel, setChannel)
         }
         return try {
             val ch = ssh.openSftp()
@@ -138,21 +236,25 @@ class RemoteTranscriptSidecar(
                 runCatching { ch.close() }
                 throw IOException("Transcript sidecar is closed")
             }
-            sftpChannel = ch
+            setChannel(ch)
             ch
         } finally {
             opener.cancel()
         }
     }
 
-    private fun closeChannelLocked() {
-        runCatching { sftpChannel?.close() }
-        sftpChannel = null
+    private fun closeChannelLocked(
+        getChannel: () -> SshSftpChannel?,
+        setChannel: (SshSftpChannel?) -> Unit
+    ) {
+        runCatching { getChannel()?.close() }
+        setChannel(null)
     }
 
     override fun close() {
         closed.set(true)
-        closeChannelLocked()
+        closeChannelLocked({ readSftpChannel }, { readSftpChannel = it })
+        closeChannelLocked({ discoverySftpChannel }, { discoverySftpChannel = it })
     }
 
     // -------------------------------------------------------------------------
@@ -2391,5 +2493,6 @@ class RemoteTranscriptSidecar(
         private const val MAX_INITIAL_BACKFILL_BYTES: Long = 10_485_760L
         private const val MAX_FULL_HYDRATE_SCAN_BYTES: Long = 20_971_520L
         private const val HISTORY_TAIL_BYTES: Long = 262_144L
+        private const val MAX_EXEC_LOCATE_STDOUT_BYTES: Int = 262_144
     }
 }
