@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -38,6 +39,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -121,26 +126,13 @@ fun FleetInboxPane(
         result
     }
 
-    fun isUrgent(t: TerminalSummary) = t.agentStatus == AgentStateWord.BLOCKED || t.agentStatus == AgentStateWord.ERROR
-    fun isReadyDone(t: TerminalSummary) = t.agentStatus == AgentStateWord.DONE && acknowledgedDoneTurns[t.address] != t.turn
-    fun isQuiet(t: TerminalSummary) = t.agentStatus == AgentStateWord.IDLE || t.agentStatus == AgentStateWord.NONE ||
-        (t.agentStatus == AgentStateWord.DONE && acknowledgedDoneTurns[t.address] == t.turn)
-
-    val (urgentCount, readyCount, workingCount, quietCount) = remember(liveTerminals, acknowledgedDoneTurns) {
-        var u = 0
-        var r = 0
-        var w = 0
-        var q = 0
-        for (t in liveTerminals) {
-            when {
-                isUrgent(t) -> u++
-                isReadyDone(t) -> r++
-                t.agentStatus == AgentStateWord.WORKING -> w++
-                isQuiet(t) -> q++
-            }
-        }
-        listOf(u, r, w, q)
+    val bucketCounts = remember(liveTerminals, acknowledgedDoneTurns) {
+        countFleetInboxBuckets(liveTerminals, acknowledgedDoneTurns)
     }
+    val urgentCount = bucketCounts.urgent
+    val readyCount = bucketCounts.ready
+    val workingCount = bucketCounts.working
+    val quietCount = bucketCounts.quiet
 
     val (urgentNodes, readyNodes, workingNodes, quietNodes) = remember(nodes, acknowledgedDoneTurns) {
         val u = ArrayList<AgentTreeNode>()
@@ -148,12 +140,11 @@ fun FleetInboxPane(
         val w = ArrayList<AgentTreeNode>()
         val q = ArrayList<AgentTreeNode>()
         for (node in nodes) {
-            val s = node.summary
-            when {
-                isUrgent(s) -> u.add(node)
-                isReadyDone(s) -> r.add(node)
-                s.agentStatus == AgentStateWord.WORKING -> w.add(node)
-                isQuiet(s) -> q.add(node)
+            when (classifyFleetInboxBucket(node.summary, acknowledgedDoneTurns)) {
+                FleetInboxBucket.URGENT -> u.add(node)
+                FleetInboxBucket.READY -> r.add(node)
+                FleetInboxBucket.WORKING -> w.add(node)
+                FleetInboxBucket.QUIET -> q.add(node)
             }
         }
         listOf(u, r, w, q)
@@ -198,6 +189,7 @@ fun FleetInboxPane(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState())
+                        .selectableGroup()
                         .padding(vertical = 2.dp),
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
@@ -324,7 +316,7 @@ fun FleetInboxPane(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(HerdrShapes.Control)
-                        .clickable { archiveExpanded = !archiveExpanded }
+                        .clickable(role = Role.Button) { archiveExpanded = !archiveExpanded }
                         .padding(start = 4.dp, end = 4.dp, top = 10.dp, bottom = 2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -404,7 +396,7 @@ private fun InboxHeader(
         Row(
             modifier = Modifier
                 .clip(HerdrShapes.Pill)
-                .clickable(onClick = onOpenConnection)
+                .clickable(role = Role.Button, onClick = onOpenConnection)
                 .padding(horizontal = 4.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -436,9 +428,20 @@ private fun ConnectionBanner(
                 "连接没有成功" to connectionState.message
             else -> "连接你的工作站" to "连上后，所有 Agent 会按「需要你处理 / 刚完成 / 运行中」自动分组。"
         }
-        Text(title, style = HerdrType.Heading, color = HerdrColors.Foreground)
-        Spacer(Modifier.height(4.dp))
-        Text(detail, style = HerdrType.Label, color = HerdrColors.Muted, fontWeight = FontWeight.Normal, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        val statusLiveRegionModifier = when (connectionState) {
+            is ConnectionState.Failed -> Modifier.semantics(mergeDescendants = true) {
+                liveRegion = LiveRegionMode.Assertive
+            }
+            is ConnectionState.Connecting -> Modifier.semantics(mergeDescendants = true) {
+                liveRegion = LiveRegionMode.Polite
+            }
+            else -> Modifier
+        }
+        Column(modifier = statusLiveRegionModifier) {
+            Text(title, style = HerdrType.Heading, color = HerdrColors.Foreground)
+            Spacer(Modifier.height(4.dp))
+            Text(detail, style = HerdrType.Label, color = HerdrColors.Muted, fontWeight = FontWeight.Normal, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        }
         Spacer(Modifier.height(14.dp))
         HRow {
             HerdrButton(
@@ -584,7 +587,7 @@ private fun ChildAgentsLine(children: List<TerminalSummary>, onSelectChild: (Ter
                 modifier = Modifier
                     .clip(HerdrShapes.Pill)
                     .background(HerdrColors.Raised)
-                    .clickable { onSelectChild(child) }
+                    .clickable(role = Role.Button) { onSelectChild(child) }
                     .padding(horizontal = 10.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -602,7 +605,12 @@ private fun ChildAgentsLine(children: List<TerminalSummary>, onSelectChild: (Ter
 
 @Composable
 private fun ReceiptLine(receipt: DispatchedReceipt) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        modifier = Modifier.semantics(mergeDescendants = true) {
+            liveRegion = LiveRegionMode.Polite
+        },
+        verticalAlignment = Alignment.CenterVertically
+    ) {
         Icon(Icons.Default.Check, contentDescription = null, tint = HerdrColors.Done, modifier = Modifier.size(14.dp))
         Spacer(Modifier.width(6.dp))
         OneLine("已发送「${receipt.text}」", HerdrType.Caption, HerdrColors.Done)
@@ -626,7 +634,7 @@ private fun AgentCompactRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .clickable(role = Role.Button, onClick = onClick)
             .padding(start = 16.dp, end = 10.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

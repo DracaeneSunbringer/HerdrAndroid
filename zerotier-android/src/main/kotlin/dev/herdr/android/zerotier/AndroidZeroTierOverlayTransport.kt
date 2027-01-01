@@ -221,8 +221,8 @@ class AndroidZeroTierOverlayTransport(context: Context) : ZeroTierOverlayTranspo
         file.setReadable(false, false); file.setWritable(false, false)
         file.setReadable(true, true); file.setWritable(true, true)
     }
-    private data class Planet(val bytes: ByteArray, val label: String)
-    private fun selectedPlanet(path: String): Planet {
+    internal data class Planet(val bytes: ByteArray, val label: String)
+    internal fun selectedPlanet(path: String): Planet {
         if (path.isNotBlank()) {
             val file = File(path)
             require(file.isFile && file.canRead()) { "无法读取手机上的自定义 Planet 文件" }
@@ -236,12 +236,6 @@ class AndroidZeroTierOverlayTransport(context: Context) : ZeroTierOverlayTranspo
             writePrivate(planetFile, savedBytes)
             val label = preferences.getString("planet_label", BUILT_IN_LABEL) ?: BUILT_IN_LABEL
             return Planet(savedBytes, label)
-        }
-        val extPlanet = app.getExternalFilesDir(null)?.let { File(it, "planet") }
-        if (extPlanet != null && extPlanet.isFile && extPlanet.canRead()) {
-            val extBytes = extPlanet.inputStream().use(::readPlanet)
-            writePrivate(planetFile, extBytes)
-            return Planet(extBytes, "自定义 Planet (files/planet)")
         }
         throw IOException("未检测到已保存的 Planet 文件，请在「设置」中导入自定义 Planet 文件")
     }

@@ -32,6 +32,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -69,6 +71,14 @@ import kotlin.math.roundToInt
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -119,9 +129,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import dev.herdr.android.ui.components.HerdrButton
 import dev.herdr.android.ui.components.HerdrButtonKind
+import dev.herdr.android.ui.components.HerdrCompactActionTarget
 import dev.herdr.android.ui.components.HerdrIconButton
 import dev.herdr.android.ui.components.HerdrShapes
 import dev.herdr.android.ui.components.HerdrToggle
+import dev.herdr.android.ui.components.HerdrToggleRow
 import dev.herdr.android.ui.components.OneLine
 import dev.herdr.android.ui.components.StatusDot
 import dev.herdr.android.ui.fleet.FleetInboxPane
@@ -274,7 +286,8 @@ private fun ToastBannerOverlay(
                 .fillMaxWidth()
                 .clip(HerdrShapes.Control)
                 .background(HerdrColors.Foreground)
-                .clickable { viewModel.clearBanner() }
+                .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
+                .clickable(role = Role.Button) { viewModel.clearBanner() }
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -325,7 +338,7 @@ private fun FleetInboxPaneContainer(
         onRefresh = viewModel::refreshTerminals,
         onOpenSettings = { viewModel.selectTab(WorkspaceTab.SETTINGS) },
         onOpenConnection = { viewModel.selectTab(WorkspaceTab.CONNECTION) },
-        onCardClick = { viewModel.attachTerminal(it, AttachMode.TAKEOVER) },
+        onCardClick = { viewModel.attachTerminal(it, viewModel.appSettings.value.defaultAttachMode) },
         onWriteNextInstruction = viewModel::openTerminalAndFocusInput,
         onQuickDispatch = viewModel::quickDispatchToTerminal,
         onAcknowledgeDone = viewModel::markTerminalDoneAcknowledged,
@@ -348,6 +361,7 @@ private fun AgentWorkbenchPaneContainer(
     val liveTerminals = remember(allTerminals) { allTerminals.filter { it.state == "live" } }
     val acknowledgedDoneTurns by viewModel.acknowledgedDoneTurns.collectAsState()
     val dispatchedReceipts by viewModel.dispatchedReceipts.collectAsState()
+    val composerStatesByAddress by viewModel.composerStatesByAddress.collectAsState()
     val stagedAttachmentsByAddress by viewModel.stagedAttachmentsByAddress.collectAsState()
     val queuedPromptsByAddress by viewModel.queuedPromptsByAddress.collectAsState()
     val requestInputFocusSignal by viewModel.requestInputFocusSignal.collectAsState()
@@ -358,15 +372,16 @@ private fun AgentWorkbenchPaneContainer(
     val btwHistoryByAddress by viewModel.btwHistoryByAddress.collectAsState()
     val viewingBtwHistoryAddress by viewModel.viewingBtwHistoryAddress.collectAsState()
     val transcriptStatesByAddress by viewModel.transcriptStatesByAddress.collectAsState()
+    val activeComposerState = activeSession?.address?.let { composerStatesByAddress[it] }
 
     AgentWorkbenchPane(
         session = activeSession,
         summary = activeSummary,
         allLiveTerminals = liveTerminals,
         acknowledgedDoneTurns = acknowledgedDoneTurns,
-        draftText = remember(activeSession?.address) {
-            activeSession?.address?.let { viewModel.getDraftForTerminal(it) }.orEmpty()
-        },
+        draftText = activeComposerState?.draftText.orEmpty(),
+        draftRevision = activeComposerState?.draftRevision ?: 0L,
+        composerSendStatus = activeComposerState?.sendStatus ?: ComposerSendStatus.Idle,
         dispatchedReceipt = activeSession?.address?.let { dispatchedReceipts[it] },
         stagedAttachments = activeSession?.address?.let { stagedAttachmentsByAddress[it] }.orEmpty(),
         queuedPrompts = activeSession?.address?.let { queuedPromptsByAddress[it] }.orEmpty(),
@@ -376,9 +391,12 @@ private fun AgentWorkbenchPaneContainer(
         savedDesktopDims = savedDesktopDims,
         mobilePtyTargetCols = mobilePtyTargetCols,
         onNavigateBack = { viewModel.navigateBack() },
-        onSwitchTerminal = { target -> viewModel.attachTerminal(target, AttachMode.TAKEOVER) },
+        onSwitchTerminal = { target -> viewModel.attachTerminal(target, appSettings.defaultAttachMode) },
         onUpdateDraft = { text ->
             activeSession?.address?.let { addr -> viewModel.updateDraftForTerminal(addr, text) }
+        },
+        onClearComposerSendError = {
+            activeSession?.address?.let { addr -> viewModel.clearComposerSendError(addr) }
         },
         onUploadImages = { uris -> viewModel.uploadImagesToActiveTerminal(context, uris) },
         onRemoveAttachment = { attachmentId ->
@@ -741,15 +759,10 @@ private fun ConnectionAndDiagnosticsPane(
                             placeholder = ztDefaultHost,
                             modifier = Modifier.weight(2.2f)
                         )
-                        TacticalInputField(
+                        SshPortInputField(
                             label = "端口",
-                            value = profile.port.toString(),
-                            onValueChange = { p ->
-                                val portNum = p.filter { it.isDigit() }.toIntOrNull() ?: 22
-                                onUpdateProfile { it.copy(port = portNum) }
-                            },
-                            placeholder = "22",
-                            keyboardType = KeyboardType.Number,
+                            port = profile.port,
+                            onPortChange = { portNum -> onUpdateProfile { it.copy(port = portNum) } },
                             modifier = Modifier.weight(0.9f)
                         )
                     }
@@ -894,7 +907,7 @@ private fun ConnectionAndDiagnosticsPane(
                                 .height(46.dp)
                                 .clip(RoundedCornerShape(11.dp))
                                 .background(HerdrColors.Accent)
-                                .clickable { onJumpToAgents() }
+                                .clickable(role = Role.Button) { onJumpToAgents() }
                                 .padding(horizontal = 12.dp),
                             contentAlignment = Alignment.Center
                         ) {
@@ -913,7 +926,7 @@ private fun ConnectionAndDiagnosticsPane(
                                 .height(46.dp)
                                 .clip(RoundedCornerShape(11.dp))
                                 .background(HerdrColors.Raised)
-                                .clickable { onRefreshTerminals() }
+                                .clickable(role = Role.Button) { onRefreshTerminals() }
                                 .padding(horizontal = 14.dp),
                             contentAlignment = Alignment.Center
                         ) {
@@ -932,7 +945,7 @@ private fun ConnectionAndDiagnosticsPane(
                                 .height(46.dp)
                                 .clip(RoundedCornerShape(11.dp))
                                 .background(HerdrColors.BlockedSubtle)
-                                .clickable { onDisconnect() }
+                                .clickable(role = Role.Button) { onDisconnect() }
                                 .padding(horizontal = 14.dp),
                             contentAlignment = Alignment.Center
                         ) {
@@ -973,7 +986,7 @@ private fun ConnectionAndDiagnosticsPane(
                                 .height(46.dp)
                                 .clip(RoundedCornerShape(11.dp))
                                 .background(HerdrColors.BlockedSubtle)
-                                .clickable { onDisconnect() }
+                                .clickable(role = Role.Button) { onDisconnect() }
                                 .padding(horizontal = 16.dp),
                             contentAlignment = Alignment.Center
                         ) {
@@ -995,7 +1008,7 @@ private fun ConnectionAndDiagnosticsPane(
                                 .height(46.dp)
                                 .clip(RoundedCornerShape(11.dp))
                                 .background(HerdrColors.Accent)
-                                .clickable { onConnect() }
+                                .clickable(role = Role.Button) { onConnect() }
                                 .padding(horizontal = 12.dp),
                             contentAlignment = Alignment.Center
                         ) {
@@ -1014,7 +1027,7 @@ private fun ConnectionAndDiagnosticsPane(
                                 .height(46.dp)
                                 .clip(RoundedCornerShape(11.dp))
                                 .background(HerdrColors.Raised)
-                                .clickable { onDisconnect() }
+                                .clickable(role = Role.Button) { onDisconnect() }
                                 .padding(horizontal = 16.dp),
                             contentAlignment = Alignment.Center
                         ) {
@@ -1036,7 +1049,7 @@ private fun ConnectionAndDiagnosticsPane(
                                 .height(46.dp)
                                 .clip(RoundedCornerShape(11.dp))
                                 .background(HerdrColors.Accent)
-                                .clickable { onConnect() }
+                                .clickable(role = Role.Button) { onConnect() }
                                 .padding(horizontal = 12.dp),
                             contentAlignment = Alignment.Center
                         ) {
@@ -1216,62 +1229,59 @@ private fun ThemeSelectorCard(
                             color = if (selected) pal.accent else pal.border,
                             shape = RoundedCornerShape(12.dp)
                         )
-                        .clickable {
-                            onSelectPreset(preset)
-                        }
+                        .selectable(
+                            selected = selected,
+                            role = Role.Tab,
+                            onClick = { onSelectPreset(preset) }
+                        )
                         .padding(10.dp),
                     verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(16.dp),
+                            .heightIn(min = 24.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Box(
-                                modifier = Modifier
-                                    .size(12.dp)
-                                    .clip(CircleShape)
-                                    .background(pal.canvas)
-                                    .border(0.6.dp, pal.border, CircleShape)
-                                    .then(
-                                        if (selected) {
-                                            Modifier.clickable {
-                                                expandedSlot = if (expandedSlot == HerdrThemeSlot.CANVAS) null else HerdrThemeSlot.CANVAS
-                                            }
-                                        } else Modifier
+                        val swatchItems = listOf(
+                            Triple(HerdrThemeSlot.CANVAS, pal.canvas, "自定义背景底色"),
+                            Triple(HerdrThemeSlot.ACCENT, pal.accent, "自定义主强调色"),
+                            Triple(HerdrThemeSlot.SECONDARY, pal.done, "自定义次强调/状态色")
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(if (selected) 2.dp else 5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            swatchItems.forEach { (slot, swatchColor, slotDescription) ->
+                                if (selected) {
+                                    val isExpanded = expandedSlot == slot
+                                    HerdrCompactActionTarget(
+                                        contentDescription = slotDescription,
+                                        stateDescriptionText = if (isExpanded) "已展开" else "已收起",
+                                        minSize = 24.dp,
+                                        onClick = {
+                                            expandedSlot = if (isExpanded) null else slot
+                                        }
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(12.dp)
+                                                .clip(CircleShape)
+                                                .background(swatchColor)
+                                                .border(0.6.dp, pal.border, CircleShape)
+                                        )
+                                    }
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(12.dp)
+                                            .clip(CircleShape)
+                                            .background(swatchColor)
+                                            .border(0.6.dp, pal.border, CircleShape)
                                     )
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .size(12.dp)
-                                    .clip(CircleShape)
-                                    .background(pal.accent)
-                                    .border(0.6.dp, pal.border, CircleShape)
-                                    .then(
-                                        if (selected) {
-                                            Modifier.clickable {
-                                                expandedSlot = if (expandedSlot == HerdrThemeSlot.ACCENT) null else HerdrThemeSlot.ACCENT
-                                            }
-                                        } else Modifier
-                                    )
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .size(12.dp)
-                                    .clip(CircleShape)
-                                    .background(pal.done)
-                                    .border(0.6.dp, pal.border, CircleShape)
-                                    .then(
-                                        if (selected) {
-                                            Modifier.clickable {
-                                                expandedSlot = if (expandedSlot == HerdrThemeSlot.SECONDARY) null else HerdrThemeSlot.SECONDARY
-                                            }
-                                        } else Modifier
-                                    )
-                            )
+                                }
+                            }
                         }
                         if (selected) {
                             Box(
@@ -1341,7 +1351,7 @@ private fun ThemeSelectorCard(
                                 color = if (isSlotExpanded) HerdrColors.Accent else HerdrColors.Border,
                                 shape = RoundedCornerShape(11.dp)
                             )
-                            .clickable {
+                            .clickable(role = Role.Button) {
                                 expandedSlot = if (isSlotExpanded) null else slot
                             }
                             .padding(horizontal = 10.dp, vertical = 9.dp),
@@ -1412,10 +1422,14 @@ private fun ThemeSelectorCard(
             var hexDraft by remember(slot, currentPreset, currentTriad.hexForSlot(slot)) {
                 mutableStateOf(formatColorHex(currentSlotColor))
             }
+            var hexError by remember(slot, currentPreset, currentTriad.hexForSlot(slot)) {
+                mutableStateOf<String?>(null)
+            }
 
             fun applySlotColor(color: Color, updateHsv: Boolean = true) {
                 val hex = formatColorHex(color)
                 hexDraft = hex
+                hexError = null
                 if (updateHsv) {
                     val hsv = colorToHsv(color)
                     if (hsv[1] > 0.001f) {
@@ -1520,7 +1534,11 @@ private fun ThemeSelectorCard(
                                         color = if (isSelectedSwatch) HerdrColors.Accent else HerdrColors.Border,
                                         shape = RoundedCornerShape(8.dp)
                                     )
-                                    .clickable { applySlotColor(swatchColor, updateHsv = true) }
+                                    .selectable(
+                                        selected = isSelectedSwatch,
+                                        role = Role.Tab,
+                                        onClick = { applySlotColor(swatchColor, updateHsv = true) }
+                                    )
                                     .padding(horizontal = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -1611,68 +1629,98 @@ private fun ThemeSelectorCard(
 
                 // HEX Input Row
                 val draftParsed = parseHexColorOrNull(hexDraft)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "HEX 色值",
-                        color = HerdrColors.Muted,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(36.dp)
-                            .clip(HerdrShapes.Control)
-                            .background(HerdrColors.Surface)
-                            .border(0.8.dp, HerdrColors.InputBorder, HerdrShapes.Control)
-                            .padding(horizontal = 10.dp),
-                        contentAlignment = Alignment.CenterStart
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        BasicTextField(
-                            value = hexDraft,
-                            onValueChange = { raw ->
-                                val filtered = raw.uppercase().filterIndexed { idx, c ->
-                                    (idx == 0 && c == '#') || c in '0'..'9' || c in 'A'..'F'
-                                }.take(7)
-                                hexDraft = filtered
-                                val norm = filtered.removePrefix("#")
-                                if (norm.length == 6) {
-                                    parseHexColorOrNull(norm)?.let { parsed ->
-                                        applySlotColor(parsed, updateHsv = true)
-                                    }
-                                }
-                            },
-                            singleLine = true,
-                            textStyle = TextStyle(
-                                color = HerdrColors.Foreground,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold
-                            ),
-                            cursorBrush = SolidColor(HerdrColors.Accent),
-                            modifier = Modifier.fillMaxWidth(),
-                            decorationBox = { inner ->
-                                if (hexDraft.isEmpty()) {
-                                    Text(
-                                        text = "#RRGGBB",
-                                        color = HerdrColors.Dim,
-                                        fontFamily = FontFamily.Monospace,
-                                        fontSize = 11.5.sp
-                                    )
-                                }
-                                inner()
-                            }
+                        Text(
+                            text = "HEX 色值",
+                            color = HerdrColors.Muted,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.clearAndSetSemantics {}
                         )
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(36.dp)
+                                .clip(HerdrShapes.Control)
+                                .background(HerdrColors.Surface)
+                                .border(
+                                    width = 1.dp,
+                                    color = if (hexError != null) HerdrColors.Blocked else HerdrColors.InputBorder,
+                                    shape = HerdrShapes.Control
+                                )
+                                .padding(horizontal = 10.dp),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            BasicTextField(
+                                value = hexDraft,
+                                onValueChange = { raw ->
+                                    val normalized = raw.trim().uppercase()
+                                    hexDraft = normalized
+                                    val withoutHash = normalized.removePrefix("#")
+                                    val hasInvalidChars = normalized.isNotEmpty() && (
+                                        (normalized.count { it == '#' } > 1) ||
+                                            (normalized.contains('#') && !normalized.startsWith('#')) ||
+                                            withoutHash.any { it !in '0'..'9' && it !in 'A'..'F' } ||
+                                            withoutHash.length > 6
+                                        )
+                                    hexError = when {
+                                        hasInvalidChars -> "仅支持 3 位或 6 位十六进制色值（0-9、A-F），如 #RRGGBB"
+                                        withoutHash.isNotEmpty() && withoutHash.length != 3 && withoutHash.length != 6 ->
+                                            "请输入完整的 3 位或 6 位十六进制色值"
+                                        else -> null
+                                    }
+                                    if (!hasInvalidChars && withoutHash.length == 6) {
+                                        parseHexColorOrNull(withoutHash)?.let { parsed ->
+                                            applySlotColor(parsed, updateHsv = true)
+                                        }
+                                    }
+                                },
+                                singleLine = true,
+                                textStyle = TextStyle(
+                                    color = HerdrColors.Foreground,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                cursorBrush = SolidColor(HerdrColors.Accent),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .semantics {
+                                        contentDescription = "HEX 色值"
+                                        hexError?.let { error(it) }
+                                    },
+                                decorationBox = { inner ->
+                                    if (hexDraft.isEmpty()) {
+                                        Text(
+                                            text = "#RRGGBB",
+                                            color = HerdrColors.Dim,
+                                            fontFamily = FontFamily.Monospace,
+                                            fontSize = 11.5.sp,
+                                            modifier = Modifier.clearAndSetSemantics {}
+                                        )
+                                    }
+                                    inner()
+                                }
+                            )
+                        }
+                        if (draftParsed != null && hexError == null) {
+                            TacticalActionPill(
+                                text = "应用",
+                                accent = true,
+                                onClick = { applySlotColor(draftParsed, updateHsv = true) }
+                            )
+                        }
                     }
-                    if (draftParsed != null) {
-                        TacticalActionPill(
-                            text = "应用",
-                            accent = true,
-                            onClick = { applySlotColor(draftParsed, updateHsv = true) }
+                    hexError?.let { err ->
+                        Text(
+                            text = err,
+                            color = HerdrColors.Blocked,
+                            fontSize = 11.sp
                         )
                     }
                 }
@@ -1700,7 +1748,9 @@ private fun HsvGradientSliderRow(
             text = label,
             color = HerdrColors.Muted,
             fontSize = 10.5.sp,
-            modifier = Modifier.width(48.dp)
+            modifier = Modifier
+                .width(48.dp)
+                .clearAndSetSemantics {}
         )
         Box(
             modifier = Modifier
@@ -1720,7 +1770,12 @@ private fun HsvGradientSliderRow(
                 value = value,
                 onValueChange = onValueChange,
                 valueRange = valueRange,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics {
+                        contentDescription = label
+                        stateDescription = valueText
+                    },
                 colors = SliderDefaults.colors(
                     thumbColor = thumbColor,
                     activeTrackColor = Color.Transparent,
@@ -1733,7 +1788,9 @@ private fun HsvGradientSliderRow(
             color = HerdrColors.Foreground,
             fontFamily = FontFamily.Monospace,
             fontSize = 10.5.sp,
-            modifier = Modifier.width(36.dp)
+            modifier = Modifier
+                .width(36.dp)
+                .clearAndSetSemantics {}
         )
     }
 }
@@ -1910,57 +1967,23 @@ private fun DefaultSettingsPane(
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "终端顶栏自动收起",
-                        color = HerdrColors.Foreground,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                    Text(
-                        text = "进入终端 2.6 秒后自动折叠扩展工具栏",
-                        color = HerdrColors.Muted,
-                        fontSize = 11.sp
-                    )
+            HerdrToggleRow(
+                title = "终端顶栏自动收起",
+                subtitle = "进入终端 2.6 秒后自动折叠扩展工具栏",
+                checked = appSettings.autoHideTerminalTopBar,
+                onToggle = {
+                    onUpdateAppSettings { it.copy(autoHideTerminalTopBar = !it.autoHideTerminalTopBar) }
                 }
-                HerdrToggle(
-                    checked = appSettings.autoHideTerminalTopBar,
-                    onClick = {
-                        onUpdateAppSettings { it.copy(autoHideTerminalTopBar = !it.autoHideTerminalTopBar) }
-                    }
-                )
-            }
+            )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "只读模式默认收起按键栏",
-                        color = HerdrColors.Foreground,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                    Text(
-                        text = "只读观看时隐藏 ESC/TAB 快捷按键排",
-                        color = HerdrColors.Muted,
-                        fontSize = 11.sp
-                    )
+            HerdrToggleRow(
+                title = "只读模式默认收起按键栏",
+                subtitle = "只读观看时隐藏 ESC/TAB 快捷按键排",
+                checked = appSettings.autoHideObserveKeyStrip,
+                onToggle = {
+                    onUpdateAppSettings { it.copy(autoHideObserveKeyStrip = !it.autoHideObserveKeyStrip) }
                 }
-                HerdrToggle(
-                    checked = appSettings.autoHideObserveKeyStrip,
-                    onClick = {
-                        onUpdateAppSettings { it.copy(autoHideObserveKeyStrip = !it.autoHideObserveKeyStrip) }
-                    }
-                )
-            }
+            )
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1994,26 +2017,15 @@ private fun DefaultSettingsPane(
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "后台连接常驻保活",
-                        color = HerdrColors.Foreground,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                    Text(
-                        text = "切后台与锁屏时保持 SSH / ZeroTier 不断流并自动重连",
-                        color = HerdrColors.Muted,
-                        fontSize = 11.sp
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (!batteryWhitelisted) {
+            HerdrToggleRow(
+                title = "后台连接常驻保活",
+                subtitle = "切后台与锁屏时保持 SSH / ZeroTier 不断流并自动重连",
+                checked = appSettings.keepAliveInBackground,
+                onToggle = {
+                    onUpdateAppSettings { it.copy(keepAliveInBackground = !it.keepAliveInBackground) }
+                },
+                auxAction = if (!batteryWhitelisted) {
+                    {
                         TacticalActionPill(
                             text = "省电白名单",
                             accent = false,
@@ -2022,14 +2034,10 @@ private fun DefaultSettingsPane(
                             }
                         )
                     }
-                    HerdrToggle(
-                        checked = appSettings.keepAliveInBackground,
-                        onClick = {
-                            onUpdateAppSettings { it.copy(keepAliveInBackground = !it.keepAliveInBackground) }
-                        }
-                    )
+                } else {
+                    null
                 }
-            }
+            )
         }
 
         // Section: Built-in ZeroTier Userspace & Identity Settings
@@ -2070,14 +2078,31 @@ private fun DefaultSettingsPane(
                 }
             }
 
+            var ztNetworkIdDraft by remember(profile.zeroTierNetworkId) {
+                mutableStateOf(profile.zeroTierNetworkId)
+            }
+            var ztNetworkIdError by remember(profile.zeroTierNetworkId) {
+                mutableStateOf<String?>(null)
+            }
             TacticalInputField(
                 label = "ZeroTier Network ID (16 位十六进制)",
-                value = profile.zeroTierNetworkId,
+                value = ztNetworkIdDraft,
                 onValueChange = { nid ->
-                    val clean = nid.trim().lowercase().filter { it in '0'..'9' || it in 'a'..'f' }.take(16)
-                    onUpdateProfile { it.copy(zeroTierNetworkId = clean) }
+                    val trimmed = nid.trim().lowercase()
+                    ztNetworkIdDraft = trimmed
+                    val hasInvalidChars = trimmed.any { it !in '0'..'9' && it !in 'a'..'f' }
+                    ztNetworkIdError = when {
+                        hasInvalidChars -> "仅支持十六进制字符（0-9、a-f）"
+                        trimmed.length > 16 -> "Network ID 最多 16 位十六进制字符"
+                        trimmed.isNotEmpty() && trimmed.length < 16 -> "请输入完整的 16 位 Network ID"
+                        else -> null
+                    }
+                    if (!hasInvalidChars && trimmed.length <= 16) {
+                        onUpdateProfile { it.copy(zeroTierNetworkId = trimmed) }
+                    }
                 },
                 placeholder = "8056c2e21c000001",
+                errorMessage = ztNetworkIdError,
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -2177,7 +2202,7 @@ private fun DefaultSettingsPane(
                         .clip(RoundedCornerShape(10.dp))
                         .background(HerdrColors.Canvas.copy(alpha = 0.65f))
                         .border(0.7.dp, HerdrColors.InputBorder, RoundedCornerShape(10.dp))
-                        .clickable { showZtIdentityPlaintext = true }
+                        .clickable(role = Role.Button) { showZtIdentityPlaintext = true }
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
@@ -2245,15 +2270,10 @@ private fun DefaultSettingsPane(
                     placeholder = "herdr",
                     modifier = Modifier.weight(1.1f)
                 )
-                TacticalInputField(
+                SshPortInputField(
                     label = "端口",
-                    value = profile.port.toString(),
-                    onValueChange = { p ->
-                        val portNum = p.filter { it.isDigit() }.toIntOrNull() ?: 22
-                        onUpdateProfile { it.copy(port = portNum) }
-                    },
-                    placeholder = "22",
-                    keyboardType = KeyboardType.Number,
+                    port = profile.port,
+                    onPortChange = { portNum -> onUpdateProfile { it.copy(port = portNum) } },
                     modifier = Modifier.weight(0.7f)
                 )
                 Column(
@@ -2273,6 +2293,7 @@ private fun DefaultSettingsPane(
                             .height(40.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(HerdrColors.Raised)
+                            .selectableGroup()
                             .padding(3.dp),
                         horizontalArrangement = Arrangement.spacedBy(3.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -2290,7 +2311,11 @@ private fun DefaultSettingsPane(
                                     .fillMaxHeight()
                                     .clip(RoundedCornerShape(7.dp))
                                     .background(if (active) HerdrColors.Surface else Color.Transparent)
-                                    .clickable { onUpdateProfile { it.copy(platform = plat) } },
+                                    .selectable(
+                                        selected = active,
+                                        role = Role.Tab,
+                                        onClick = { onUpdateProfile { it.copy(platform = plat) } }
+                                    ),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
@@ -2373,7 +2398,7 @@ private fun DefaultSettingsPane(
                         .clip(RoundedCornerShape(10.dp))
                         .background(HerdrColors.Canvas.copy(alpha = 0.65f))
                         .border(0.7.dp, HerdrColors.InputBorder, RoundedCornerShape(10.dp))
-                        .clickable { showSshKeyPlaintext = true }
+                        .clickable(role = Role.Button) { showSshKeyPlaintext = true }
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
@@ -2495,7 +2520,7 @@ private fun SettingsSectionCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable { onToggleExpand() }
+                .clickable(role = Role.Button) { onToggleExpand() }
                 .padding(start = 16.dp, end = 10.dp, top = 14.dp, bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -2537,7 +2562,7 @@ private fun PresetTargetCard(
         modifier = modifier
             .clip(RoundedCornerShape(10.dp))
             .background(if (selected) HerdrColors.Surface else Color.Transparent)
-            .clickable { onClick() }
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
@@ -2570,9 +2595,20 @@ private fun TacticalInputField(
     singleLine: Boolean = true,
     minLines: Int = 1,
     maxLines: Int = if (singleLine) 1 else 5,
-    keyboardType: KeyboardType = KeyboardType.Text
+    keyboardType: KeyboardType = KeyboardType.Text,
+    errorMessage: String? = null,
+    imeAction: ImeAction = ImeAction.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    onFocusChanged: ((Boolean) -> Unit)? = null
 ) {
     var focused by remember { mutableStateOf(false) }
+    val hasError = !errorMessage.isNullOrBlank()
+    val effectiveLabel = label?.takeIf { it.isNotBlank() } ?: placeholder
+    val borderColor = when {
+        hasError -> HerdrColors.Blocked
+        focused -> HerdrColors.Accent
+        else -> HerdrColors.InputBorder
+    }
 
     Column(
         modifier = modifier,
@@ -2582,11 +2618,16 @@ private fun TacticalInputField(
             Text(
                 text = label,
                 style = HerdrType.Caption,
-                color = if (focused) HerdrColors.Accent else HerdrColors.Muted,
+                color = when {
+                    hasError -> HerdrColors.Blocked
+                    focused -> HerdrColors.Accent
+                    else -> HerdrColors.Muted
+                },
                 fontWeight = FontWeight.Medium,
                 softWrap = false,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.clearAndSetSemantics {}
             )
         }
         Box(
@@ -2595,9 +2636,7 @@ private fun TacticalInputField(
                 .heightIn(min = 44.dp)
                 .clip(HerdrShapes.Control)
                 .background(HerdrColors.Raised)
-                .then(
-                    if (focused) Modifier.border(1.dp, HerdrColors.Accent, HerdrShapes.Control) else Modifier
-                )
+                .border(1.dp, borderColor, HerdrShapes.Control)
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             contentAlignment = Alignment.CenterStart
         ) {
@@ -2608,7 +2647,8 @@ private fun TacticalInputField(
                     color = HerdrColors.Dim,
                     fontWeight = FontWeight.Normal,
                     maxLines = maxLines,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.clearAndSetSemantics {}
                 )
             }
             BasicTextField(
@@ -2619,13 +2659,96 @@ private fun TacticalInputField(
                 maxLines = maxLines,
                 textStyle = HerdrType.Mono.copy(color = HerdrColors.Foreground, fontSize = 13.5.sp, lineHeight = 19.sp),
                 cursorBrush = SolidColor(HerdrColors.Accent),
-                keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+                keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction),
+                keyboardActions = keyboardActions,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .onFocusChanged { focused = it.isFocused }
+                    .onFocusChanged { focusState ->
+                        val nextFocused = focusState.isFocused
+                        if (focused != nextFocused) {
+                            focused = nextFocused
+                            onFocusChanged?.invoke(nextFocused)
+                        }
+                    }
+                    .semantics {
+                        contentDescription = effectiveLabel
+                        if (hasError) {
+                            error(errorMessage!!)
+                        }
+                    }
+            )
+        }
+        if (hasError) {
+            Text(
+                text = errorMessage!!,
+                style = HerdrType.Caption,
+                color = HerdrColors.Blocked
             )
         }
     }
+}
+
+@Composable
+private fun SshPortInputField(
+    label: String,
+    port: Int,
+    onPortChange: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var draftText by remember { mutableStateOf(port.toString()) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var isFocused by remember { mutableStateOf(false) }
+
+    LaunchedEffect(port, isFocused) {
+        if (!isFocused) {
+            val externalText = port.toString()
+            if (draftText != externalText) {
+                draftText = externalText
+            }
+            errorMessage = null
+        }
+    }
+
+    fun commitDraft() {
+        val committed = commitSshPort(draftText)
+        draftText = committed.toString()
+        errorMessage = null
+        if (committed != port) {
+            onPortChange(committed)
+        }
+    }
+
+    TacticalInputField(
+        label = label,
+        value = draftText,
+        onValueChange = { raw ->
+            val trimmed = raw.trim()
+            draftText = trimmed
+            val validPort = if (trimmed.all { it.isDigit() }) parseValidSshPortOrNull(trimmed) else null
+            errorMessage = when {
+                trimmed.isEmpty() -> "端口不能为空（1-65535）"
+                trimmed.any { !it.isDigit() } -> "端口仅支持数字（1-65535）"
+                validPort == null -> "端口范围需在 1-65535 之间"
+                else -> null
+            }
+            if (validPort != null && validPort != port) {
+                onPortChange(validPort)
+            }
+        },
+        placeholder = DEFAULT_SSH_PORT.toString(),
+        keyboardType = KeyboardType.Number,
+        errorMessage = errorMessage,
+        imeAction = ImeAction.Done,
+        keyboardActions = KeyboardActions(onDone = { commitDraft() }),
+        onFocusChanged = { nowFocused ->
+            val lostFocus = isFocused && !nowFocused
+            isFocused = nowFocused
+            if (lostFocus) {
+                commitDraft()
+            }
+        },
+        modifier = modifier
+    )
 }
 
 @Composable
@@ -2639,7 +2762,7 @@ private fun TacticalActionPill(
             .heightIn(min = 34.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(if (accent) HerdrColors.AccentSubtle else HerdrColors.Raised)
-            .clickable { onClick() }
+            .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -2738,7 +2861,7 @@ private fun DiagnosticsPipelineCard(
                     modifier = Modifier
                         .clip(RoundedCornerShape(9.dp))
                         .background(if (isHostKeyChanged) HerdrColors.Blocked else HerdrColors.Accent)
-                        .clickable {
+                        .clickable(role = Role.Button) {
                             val targetFp = fp
                             pendingTrustFingerprint = null
                             onTrustFingerprint(targetFp)
@@ -2747,7 +2870,7 @@ private fun DiagnosticsPipelineCard(
                 ) {
                     Text(
                         text = if (isHostKeyChanged) "确认覆盖并重连" else "确认信任并重连",
-                        color = if (isHostKeyChanged) Color.White else HerdrColors.OnAccent,
+                        color = if (isHostKeyChanged) HerdrColors.OnBlocked else HerdrColors.OnAccent,
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.5.sp
                     )
@@ -2758,7 +2881,7 @@ private fun DiagnosticsPipelineCard(
                     modifier = Modifier
                         .clip(RoundedCornerShape(9.dp))
                         .background(HerdrColors.Raised)
-                        .clickable { pendingTrustFingerprint = null }
+                        .clickable(role = Role.Button) { pendingTrustFingerprint = null }
                         .padding(horizontal = 14.dp, vertical = 8.dp)
                 ) {
                     Text(
@@ -2788,7 +2911,7 @@ private fun DiagnosticsPipelineCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable { showStages = !showStages },
+                .clickable(role = Role.Button) { showStages = !showStages },
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -2945,7 +3068,7 @@ private fun DiagnosticsPipelineCard(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(9.dp))
                             .background(if (isHostKeyChanged) HerdrColors.Blocked else HerdrColors.Accent)
-                            .clickable { pendingTrustFingerprint = detectedSha256 }
+                            .clickable(role = Role.Button) { pendingTrustFingerprint = detectedSha256 }
                             .padding(vertical = 10.dp, horizontal = 12.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -2955,7 +3078,7 @@ private fun DiagnosticsPipelineCard(
                             } else {
                                 "核对并信任服务端指纹..."
                             },
-                            color = if (isHostKeyChanged) Color.White else HerdrColors.OnAccent,
+                            color = if (isHostKeyChanged) HerdrColors.OnBlocked else HerdrColors.OnAccent,
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.5.sp,
                             softWrap = false,

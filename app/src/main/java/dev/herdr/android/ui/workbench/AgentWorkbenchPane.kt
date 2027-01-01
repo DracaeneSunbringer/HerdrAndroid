@@ -1,7 +1,6 @@
 package dev.herdr.android.ui.workbench
 
 import android.net.Uri
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -78,6 +77,11 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -91,16 +95,24 @@ import dev.herdr.android.protocol.AgentStateWord
 import dev.herdr.android.protocol.TerminalSession
 import dev.herdr.android.protocol.TerminalSummary
 import dev.herdr.android.protocol.TranscriptAgentKind
+import dev.herdr.android.ui.ComposerSendStatus
 import dev.herdr.android.ui.DispatchedReceipt
 import dev.herdr.android.ui.HerdrAppSettings
 import dev.herdr.android.ui.QueuedDispatchMode
+import dev.herdr.android.ui.QueuedItemDeliveryState
 import dev.herdr.android.ui.QueuedPromptItem
+import dev.herdr.android.ui.RAW_TOOLBAR_AUTO_HIDE_DELAY_MS
 import dev.herdr.android.ui.StagedImageAttachment
+import dev.herdr.android.ui.initialShowKeyStrip
+import dev.herdr.android.ui.shouldAutoHideRawToolbar
 import dev.herdr.android.ui.components.HerdrButton
 import dev.herdr.android.ui.components.HerdrButtonKind
+import dev.herdr.android.ui.components.HerdrCompactActionTarget
+import dev.herdr.android.ui.components.HerdrCompactChip
 import dev.herdr.android.ui.components.HerdrDivider
 import dev.herdr.android.ui.components.HerdrIconButton
 import dev.herdr.android.ui.components.HerdrIcons
+import dev.herdr.android.ui.components.HerdrModalBottomSheet
 import dev.herdr.android.ui.components.HerdrSegmented
 import dev.herdr.android.ui.components.HerdrShapes
 import dev.herdr.android.ui.components.OneLine
@@ -169,6 +181,8 @@ fun AgentWorkbenchPane(
     allLiveTerminals: List<TerminalSummary>,
     acknowledgedDoneTurns: Map<String, Int>,
     draftText: String,
+    draftRevision: Long = 0L,
+    composerSendStatus: ComposerSendStatus = ComposerSendStatus.Idle,
     dispatchedReceipt: DispatchedReceipt?,
     stagedAttachments: List<StagedImageAttachment>,
     queuedPrompts: List<QueuedPromptItem> = emptyList(),
@@ -180,6 +194,7 @@ fun AgentWorkbenchPane(
     onNavigateBack: () -> Unit,
     onSwitchTerminal: (TerminalSummary) -> Unit,
     onUpdateDraft: (String) -> Unit,
+    onClearComposerSendError: () -> Unit = {},
     onUploadImages: (List<Uri>) -> Unit,
     onRemoveAttachment: (String) -> Unit,
     onSendSubmission: (String, Boolean, Boolean) -> Unit,
@@ -239,16 +254,35 @@ fun AgentWorkbenchPane(
     val rawScreen by session.screenSnapshot.collectAsState()
     val outputEpoch = session.outputEpochCount
     val dims by session.dimensions.collectAsState()
+    val attachMode by session.mode.collectAsState()
 
     var readerMode by remember { mutableStateOf(true) }
     var fontZoomDeltaSp by remember(session.address) { mutableFloatStateOf(0f) }
     var softWrapLines by remember(session.address) { mutableStateOf(false) }
-    var showKeys by remember(session.address) { mutableStateOf(false) }
+    var showRawToolbar by remember(session.address, readerMode) { mutableStateOf(!readerMode) }
+    var showKeys by remember(session.address) {
+        mutableStateOf(initialShowKeyStrip(attachMode, appSettings.autoHideObserveKeyStrip))
+    }
     var showSlashCenter by remember(session.address) { mutableStateOf(false) }
     var btwFollowUpFocused by remember(session.address) { mutableStateOf(false) }
     val isSequenceBusy = sequenceStatus != null && sequenceStatus.address == session.address
     val inputFocusRequester = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
+
+    LaunchedEffect(session.address, attachMode, appSettings.autoHideObserveKeyStrip) {
+        showKeys = initialShowKeyStrip(attachMode, appSettings.autoHideObserveKeyStrip)
+    }
+
+    LaunchedEffect(session.address, readerMode, appSettings.autoHideTerminalTopBar, showRawToolbar) {
+        if (readerMode) {
+            showRawToolbar = false
+        } else if (!appSettings.autoHideTerminalTopBar) {
+            showRawToolbar = true
+        } else if (shouldAutoHideRawToolbar(readerMode, appSettings.autoHideTerminalTopBar) && showRawToolbar) {
+            delay(RAW_TOOLBAR_AUTO_HIDE_DELAY_MS)
+            showRawToolbar = false
+        }
+    }
 
     LaunchedEffect(requestInputFocusSignal) {
         if (requestInputFocusSignal > 0L) {
@@ -911,7 +945,7 @@ fun AgentWorkbenchPane(
                         .clip(RoundedCornerShape(8.dp))
                         .background(HerdrColors.Surface)
                         .border(0.75.dp, HerdrColors.Border, RoundedCornerShape(8.dp))
-                        .clickable(enabled = switchList.isNotEmpty()) { showTerminalSheet = true }
+                        .clickable(enabled = switchList.isNotEmpty(), role = Role.Button) { showTerminalSheet = true }
                         .padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -939,17 +973,40 @@ fun AgentWorkbenchPane(
                     )
                 }
                 Spacer(Modifier.width(6.dp))
+                if (!readerMode) {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (showRawToolbar) HerdrColors.AccentSubtle else HerdrColors.Surface)
+                            .border(0.75.dp, HerdrColors.Border, RoundedCornerShape(8.dp))
+                            .clickable(role = Role.Button) { showRawToolbar = !showRawToolbar },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (showRawToolbar) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                            contentDescription = if (showRawToolbar) "收起终端工具栏" else "展开终端工具栏",
+                            tint = if (showRawToolbar) HerdrColors.Accent else HerdrColors.Muted,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(6.dp))
+                }
                 HerdrSegmented(
                     options = listOf("阅读", "终端"),
                     selectedIndex = if (readerMode) 0 else 1,
                     onSelect = {
-                        readerMode = it == 0
+                        val nextReader = it == 0
+                        readerMode = nextReader
+                        if (!nextReader) {
+                            showRawToolbar = true
+                        }
                         followBottom = true
                     }
                 )
             }
 
-            AnimatedVisibility(visible = !readerMode) {
+            AnimatedVisibility(visible = !readerMode && showRawToolbar) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1229,7 +1286,7 @@ fun AgentWorkbenchPane(
                             .clip(HerdrShapes.Pill)
                             .background(HerdrColors.Surface)
                             .border(0.75.dp, HerdrColors.Border, HerdrShapes.Pill)
-                            .clickable {
+                            .clickable(role = Role.Button) {
                                 scope.launch { rawHScroll.animateScrollTo((rawHScroll.value + 320).coerceAtMost(rawHScroll.maxValue)) }
                             }
                             .padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
@@ -1250,7 +1307,7 @@ fun AgentWorkbenchPane(
                         .clip(HerdrShapes.Pill)
                         .background(HerdrColors.Surface)
                         .border(0.75.dp, HerdrColors.Border, HerdrShapes.Pill)
-                        .clickable {
+                        .clickable(role = Role.Button) {
                             followBottom = true
                             scope.launch {
                                 isProgrammaticScroll = true
@@ -1397,7 +1454,7 @@ fun AgentWorkbenchPane(
                                         .clip(keyShape)
                                         .background(HerdrColors.Surface)
                                         .border(0.75.dp, HerdrColors.Border, keyShape)
-                                        .clickable {
+                                        .clickable(role = Role.Button) {
                                             followBottom = true
                                             onSendSpecialKey(wire)
                                         },
@@ -1428,7 +1485,7 @@ fun AgentWorkbenchPane(
                                             if (danger) HerdrColors.Blocked.copy(alpha = 0.35f) else HerdrColors.Border,
                                             keyShape
                                         )
-                                        .clickable {
+                                        .clickable(role = Role.Button) {
                                             followBottom = true
                                             if (danger) onInterrupt() else onSendSpecialKey(wire)
                                         },
@@ -1454,6 +1511,8 @@ fun AgentWorkbenchPane(
                 sessionAddress = session.address,
                 targetLabel = summary.address.substringAfterLast('/'),
                 initialDraft = draftText,
+                draftRevision = draftRevision,
+                sendStatus = composerSendStatus,
                 stagedAttachments = stagedAttachments,
                 focusRequester = inputFocusRequester,
                 isAgyDialect = isAgyDialect,
@@ -1474,6 +1533,7 @@ fun AgentWorkbenchPane(
                     onSendAgyBtwQuestion(q)
                 },
                 onUpdateDraft = onUpdateDraft,
+                onClearSendError = onClearComposerSendError,
                 onPickImages = {
                     imagePickerLauncher.launch(
                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
@@ -1577,6 +1637,8 @@ private fun WorkbenchComposer(
     sessionAddress: String,
     targetLabel: String,
     initialDraft: String,
+    draftRevision: Long,
+    sendStatus: ComposerSendStatus,
     stagedAttachments: List<StagedImageAttachment>,
     focusRequester: FocusRequester,
     isAgyDialect: Boolean,
@@ -1591,6 +1653,7 @@ private fun WorkbenchComposer(
     onRunAgySlashCommand: (String, AgySlashModalKind?) -> Unit,
     onSendAgyBtwQuestion: (String) -> Unit,
     onUpdateDraft: (String) -> Unit,
+    onClearSendError: () -> Unit,
     onPickImages: () -> Unit,
     onRemoveAttachment: (String) -> Unit,
     onSubmitLine: (String) -> Unit,
@@ -1601,16 +1664,14 @@ private fun WorkbenchComposer(
     var localDraft by remember(sessionAddress) { mutableStateOf(initialDraft) }
     val latestDraft by rememberUpdatedState(localDraft)
     val latestOnUpdateDraft by rememberUpdatedState(onUpdateDraft)
+    val isSending = sendStatus is ComposerSendStatus.Sending
 
-    LaunchedEffect(sessionAddress, initialDraft) {
-        if (initialDraft.isNotEmpty() && localDraft.isEmpty()) {
+    // Apply external programmatic draft updates (queue edit handoff, post-send clear, failure recovery)
+    // only when draftRevision changes, preserving IME composition and cursor stability during typing.
+    LaunchedEffect(sessionAddress, draftRevision) {
+        if (localDraft != initialDraft) {
             localDraft = initialDraft
         }
-    }
-
-    LaunchedEffect(sessionAddress, localDraft) {
-        delay(250)
-        latestOnUpdateDraft(localDraft)
     }
 
     DisposableEffect(sessionAddress) {
@@ -1631,17 +1692,18 @@ private fun WorkbenchComposer(
 
     val isQueueableInput = (localDraft.isNotBlank() || hasReadyAttachments) &&
         !anyUploading &&
+        !isSending &&
         matchedSlashSpec(localDraft) == null
 
     fun submitImmediate() {
+        if (isSending) return
         if (anyUploading) {
             onSubmitWithAttachments(localDraft, true)
             return
         }
         val currentText = localDraft
         if (hasReadyAttachments) {
-            localDraft = ""
-            onUpdateDraft("")
+            onUpdateDraft(currentText)
             onSubmitWithAttachments(currentText, true)
         } else if (currentText.isNotBlank()) {
             val trimmed = currentText.trim()
@@ -1659,12 +1721,13 @@ private fun WorkbenchComposer(
                 }
                 return
             }
-            localDraft = ""
-            onUpdateDraft("")
             if (matchedSpec != null && !isSequenceBusy) {
+                localDraft = ""
+                onUpdateDraft("")
                 val expectModal = if (' ' !in trimmed) matchedSpec.modalKind else null
                 onRunAgySlashCommand(trimmed, expectModal)
             } else {
+                onUpdateDraft(currentText)
                 onSubmitLine(currentText)
             }
         } else {
@@ -1673,13 +1736,14 @@ private fun WorkbenchComposer(
     }
 
     fun submitEnqueue(mode: QueuedDispatchMode = QueuedDispatchMode.FOLLOW_UP) {
+        if (isSending) return
         val textToQueue = localDraft
-        localDraft = ""
-        onUpdateDraft("")
+        onUpdateDraft(textToQueue)
         onEnqueuePrompt(textToQueue, mode)
     }
 
     fun submit() {
+        if (isSending) return
         if (isAgentWorking && isQueueableInput) {
             submitEnqueue(QueuedDispatchMode.FOLLOW_UP)
         } else {
@@ -1727,7 +1791,7 @@ private fun WorkbenchComposer(
                                 .height(28.dp)
                                 .clip(HerdrShapes.Pill)
                                 .background(HerdrColors.AccentSubtle)
-                                .clickable(enabled = !isSequenceBusy) {
+                                .clickable(enabled = !isSequenceBusy, role = Role.Button) {
                                     localDraft = ""
                                     onUpdateDraft("")
                                     onRunAgySlashCommand(exactSpec.cmd, exactSpec.modalKind)
@@ -1746,7 +1810,7 @@ private fun WorkbenchComposer(
                                 .height(28.dp)
                                 .clip(HerdrShapes.Pill)
                                 .background(HerdrColors.Raised)
-                                .clickable(enabled = !isSequenceBusy) {
+                                .clickable(enabled = !isSequenceBusy, role = Role.Button) {
                                     if (!localDraft.startsWith("/model ")) {
                                         localDraft = "/model "
                                     }
@@ -1767,7 +1831,7 @@ private fun WorkbenchComposer(
                                     .height(28.dp)
                                     .clip(HerdrShapes.Pill)
                                     .background(HerdrColors.AccentSubtle)
-                                    .clickable(enabled = !isSequenceBusy) {
+                                    .clickable(enabled = !isSequenceBusy, role = Role.Button) {
                                         localDraft = ""
                                         onUpdateDraft("")
                                         onRunAgySlashCommand(exactSpec.cmd, exactSpec.modalKind)
@@ -1788,7 +1852,7 @@ private fun WorkbenchComposer(
                                     .height(28.dp)
                                     .clip(HerdrShapes.Pill)
                                     .background(HerdrColors.Raised)
-                                    .clickable(enabled = !isSequenceBusy) {
+                                    .clickable(enabled = !isSequenceBusy, role = Role.Button) {
                                         localDraft = ""
                                         onUpdateDraft("")
                                         onRunAgySlashCommand("${exactSpec.cmd} $param", null)
@@ -1815,7 +1879,7 @@ private fun WorkbenchComposer(
                                     .height(28.dp)
                                     .clip(HerdrShapes.Pill)
                                     .background(HerdrColors.Raised)
-                                    .clickable(enabled = !isSequenceBusy) {
+                                    .clickable(enabled = !isSequenceBusy, role = Role.Button) {
                                         if (directModal) {
                                             localDraft = ""
                                             onUpdateDraft("")
@@ -1903,30 +1967,25 @@ private fun WorkbenchComposer(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                Box(
-                                    modifier = Modifier
-                                        .size(20.dp)
-                                        .clip(CircleShape)
-                                        .clickable { onRemoveAttachment(att.id) },
-                                    contentAlignment = Alignment.Center
+                                HerdrCompactActionTarget(
+                                    contentDescription = "移除附件 ${att.displayName}",
+                                    minSize = 24.dp,
+                                    onClick = { onRemoveAttachment(att.id) }
                                 ) {
-                                    Icon(Icons.Default.Close, "移除附件", tint = HerdrColors.Muted, modifier = Modifier.size(13.dp))
+                                    Icon(Icons.Default.Close, contentDescription = null, tint = HerdrColors.Muted, modifier = Modifier.size(13.dp))
                                 }
                             }
                         }
                     }
-                    if (hasReadyAttachments && !anyUploading) {
+                    if (hasReadyAttachments && !anyUploading && !isSending) {
                         Box(
                             modifier = Modifier
                                 .height(28.dp)
                                 .clip(HerdrShapes.Small)
                                 .background(HerdrColors.AccentSubtle)
-                                .clickable {
+                                .clickable(role = Role.Button) {
                                     val textToFill = localDraft
-                                    if (textToFill.isNotEmpty()) {
-                                        localDraft = ""
-                                        onUpdateDraft("")
-                                    }
+                                    onUpdateDraft(textToFill)
                                     onSubmitWithAttachments(textToFill, false)
                                 }
                                 .padding(horizontal = 9.dp),
@@ -1960,7 +2019,7 @@ private fun WorkbenchComposer(
                             modifier = Modifier
                                 .clip(HerdrShapes.Pill)
                                 .background(HerdrColors.AccentSubtle)
-                                .clickable { submitImmediate() }
+                                .clickable(role = Role.Button) { submitImmediate() }
                                 .padding(horizontal = 9.dp, vertical = 3.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -1979,7 +2038,7 @@ private fun WorkbenchComposer(
                             modifier = Modifier
                                 .clip(HerdrShapes.Pill)
                                 .background(HerdrColors.WorkingSubtle)
-                                .clickable { submitEnqueue(QueuedDispatchMode.FOLLOW_UP) }
+                                .clickable(role = Role.Button) { submitEnqueue(QueuedDispatchMode.FOLLOW_UP) }
                                 .padding(horizontal = 9.dp, vertical = 3.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -1997,6 +2056,53 @@ private fun WorkbenchComposer(
                 }
             }
 
+            val composerPlaceholder = when {
+                hasReadyAttachments -> "补充图片说明，或直接发送"
+                isAgentWorking -> "预设下一条指令（本轮结束后自动发送）"
+                else -> "给 $targetLabel 下达指令"
+            }
+
+            AnimatedVisibility(visible = sendStatus is ComposerSendStatus.Failed) {
+                val failedMsg = (sendStatus as? ComposerSendStatus.Failed)?.message.orEmpty()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(HerdrShapes.Small)
+                        .background(HerdrColors.BlockedSubtle)
+                        .semantics { liveRegion = LiveRegionMode.Assertive }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "发送失败：$failedMsg",
+                        style = HerdrType.Caption,
+                        color = HerdrColors.Blocked,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "重试",
+                        style = HerdrType.Caption,
+                        color = HerdrColors.Accent,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clickable(role = Role.Button) { submitImmediate() }
+                    )
+                    HerdrCompactActionTarget(
+                        contentDescription = "关闭错误提示",
+                        onClick = onClearSendError,
+                        minSize = 24.dp
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = null,
+                            tint = HerdrColors.Muted,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -2004,23 +2110,24 @@ private fun WorkbenchComposer(
                 contentAlignment = Alignment.CenterStart
             ) {
                 if (localDraft.isEmpty()) {
-                    val placeholder = when {
-                        hasReadyAttachments -> "补充图片说明，或直接发送"
-                        isAgentWorking -> "预设下一条指令（本轮结束后自动发送）"
-                        else -> "给 $targetLabel 下达指令"
-                    }
-                    OneLine(placeholder, HerdrType.Body.copy(lineHeight = 21.sp), HerdrColors.Dim)
+                    OneLine(composerPlaceholder, HerdrType.Body.copy(lineHeight = 21.sp), HerdrColors.Dim)
                 }
                 BasicTextField(
                     value = localDraft,
-                    onValueChange = { localDraft = it },
+                    onValueChange = { next ->
+                        localDraft = next
+                        onUpdateDraft(next)
+                    },
                     singleLine = false,
                     maxLines = 5,
                     textStyle = HerdrType.Body.copy(color = HerdrColors.Foreground, lineHeight = 21.sp),
                     cursorBrush = SolidColor(HerdrColors.Accent),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                     keyboardActions = KeyboardActions(onSend = { submit() }),
-                    modifier = Modifier.fillMaxWidth().focusRequester(focusRequester)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(focusRequester)
+                        .semantics { contentDescription = composerPlaceholder }
                 )
             }
 
@@ -2034,7 +2141,7 @@ private fun WorkbenchComposer(
                         .size(32.dp)
                         .clip(CircleShape)
                         .background(HerdrColors.Raised.copy(alpha = 0.7f))
-                        .clickable(onClick = onPickImages),
+                        .clickable(role = Role.Button, onClick = onPickImages),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(HerdrIcons.ImageFrame, "上传图片", tint = HerdrColors.Muted, modifier = Modifier.size(17.dp))
@@ -2045,7 +2152,7 @@ private fun WorkbenchComposer(
                             .height(28.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .background(if (showSlashCenter) HerdrColors.AccentSubtle else HerdrColors.Raised)
-                            .clickable(onClick = onOpenSlashCenter)
+                            .clickable(role = Role.Button, onClick = onOpenSlashCenter)
                             .padding(horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -2069,7 +2176,7 @@ private fun WorkbenchComposer(
                         .height(28.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .background(if (showKeys) HerdrColors.AccentSubtle else Color.Transparent)
-                        .clickable(onClick = onToggleKeys)
+                        .clickable(role = Role.Button, onClick = onToggleKeys)
                         .padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -2090,24 +2197,32 @@ private fun WorkbenchComposer(
                 Spacer(Modifier.weight(1f))
                 val canSend = localDraft.isNotBlank() || hasReadyAttachments
                 val queueSendStyle = canSend && isAgentWorking && isQueueableInput
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(
-                            when {
-                                queueSendStyle -> HerdrColors.Working
-                                canSend -> HerdrColors.Accent
-                                else -> HerdrColors.Raised
-                            }
-                        )
-                        .clickable { submit() },
-                    contentAlignment = Alignment.Center
+                val sendDescription = when {
+                    isSending -> "正在发送"
+                    queueSendStyle -> "加入队列"
+                    canSend -> "发送"
+                    else -> "发送回车"
+                }
+                HerdrCompactActionTarget(
+                    contentDescription = sendDescription,
+                    onClick = { submit() },
+                    enabled = !isSending,
+                    minSize = 34.dp,
+                    shape = CircleShape,
+                    background = when {
+                        isSending -> HerdrColors.Raised
+                        queueSendStyle -> HerdrColors.Working
+                        canSend -> HerdrColors.Accent
+                        else -> HerdrColors.Raised
+                    },
+                    clearChildSemantics = true
                 ) {
-                    if (queueSendStyle) {
-                        Icon(HerdrIcons.ClockQueue, "加入队列", tint = HerdrColors.OnAccent, modifier = Modifier.size(16.dp))
+                    if (isSending) {
+                        StatusDot(HerdrColors.Working, 8.dp, pulsing = true)
+                    } else if (queueSendStyle) {
+                        Icon(HerdrIcons.ClockQueue, contentDescription = null, tint = HerdrColors.OnAccent, modifier = Modifier.size(16.dp))
                     } else if (canSend) {
-                        Icon(HerdrIcons.ArrowUp, "发送", tint = HerdrColors.OnAccent, modifier = Modifier.size(17.dp))
+                        Icon(HerdrIcons.ArrowUp, contentDescription = null, tint = HerdrColors.OnAccent, modifier = Modifier.size(17.dp))
                     } else {
                         Text("⏎", color = HerdrColors.Muted, fontSize = 14.sp)
                     }
@@ -2124,7 +2239,7 @@ private fun RawToolChip(label: String, selected: Boolean, tint: Color? = null, o
             .height(30.dp)
             .clip(HerdrShapes.Pill)
             .background(if (selected) HerdrColors.AccentSubtle else HerdrColors.Raised)
-            .clickable(onClick = onClick)
+            .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -2158,7 +2273,7 @@ private fun QuickChip(action: QuickReplyAction, onClick: () -> Unit) {
             .clip(HerdrShapes.Pill)
             .background(bg)
             .border(0.75.dp, borderCol, HerdrShapes.Pill)
-            .clickable(onClick = onClick)
+            .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -2314,6 +2429,8 @@ private fun ReaderBlock(
                         .combinedClickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
+                            role = Role.Button,
+                            onLongClickLabel = "复制",
                             onClick = { if (isLongPrompt) promptExpanded = !promptExpanded },
                             onLongClick = { onCopy(body) }
                         )
@@ -2346,6 +2463,8 @@ private fun ReaderBlock(
             val copyMod = Modifier.combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
+                role = Role.Button,
+                onLongClickLabel = "复制",
                 onClick = {},
                 onLongClick = { onCopy(block.text) }
             )
@@ -2469,7 +2588,7 @@ private fun ReaderBlock(
                             color = HerdrColors.Dim,
                             modifier = Modifier
                                 .clip(HerdrShapes.Small)
-                                .clickable { showRawTable = true }
+                                .clickable(role = Role.Button) { showRawTable = true }
                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
@@ -2509,7 +2628,7 @@ private fun ReaderBlock(
                                 fontWeight = FontWeight.Medium,
                                 modifier = Modifier
                                     .clip(HerdrShapes.Small)
-                                    .clickable { showRawTable = false }
+                                    .clickable(role = Role.Button) { showRawTable = false }
                                     .padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                         }
@@ -2520,7 +2639,7 @@ private fun ReaderBlock(
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier
                                 .clip(HerdrShapes.Small)
-                                .clickable {
+                                .clickable(role = Role.Button) {
                                     onCopy(block.content)
                                     copiedCode = true
                                 }
@@ -2575,6 +2694,8 @@ private fun ReaderBlock(
                     .combinedClickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
+                        role = Role.Button,
+                        onLongClickLabel = "复制",
                         onClick = {},
                         onLongClick = { onCopy(if (block.detail.isNotBlank()) "${block.title}\n${block.detail}" else block.title) }
                     )
@@ -2605,6 +2726,8 @@ private fun ThoughtPillCard(
                 .fillMaxWidth()
                 .clip(HerdrShapes.Small)
                 .combinedClickable(
+                    role = Role.Button,
+                    onLongClickLabel = "复制",
                     onClick = { expanded = !expanded },
                     onLongClick = { onCopy(block.steps.joinToString("\n")) }
                 )
@@ -2689,7 +2812,7 @@ private fun ToolGroupCard(
     }
     val primaryLabel = block.actionBreakdownLabel ?: block.summaryLabel
     val isAlertTone = block.hasError || block.isRunning
-    val diffGreen = if (HerdrColors.IsLight) Color(0xFF16A34A) else Color(0xFF4ADE80)
+    val diffGreen = if (HerdrColors.IsLight) Color(0xFF166534) else Color(0xFF4ADE80)
     val diffGreenSubtle = if (HerdrColors.IsLight) Color(0xFFDCFCE7) else Color(0xFF14532D).copy(alpha = 0.38f)
     val pillBg = when {
         block.hasError -> HerdrColors.BlockedSubtle
@@ -2714,6 +2837,8 @@ private fun ToolGroupCard(
                 .background(pillBg)
                 .border(0.6.dp, pillBorder, HerdrShapes.Small)
                 .combinedClickable(
+                    role = Role.Button,
+                    onLongClickLabel = "复制",
                     onClick = {
                         if (!expanded && expandedDiffStepIndices.isEmpty() && diffIndices.isNotEmpty()) {
                             expandedDiffStepIndices = diffIndices.take(1).toSet()
@@ -2751,7 +2876,7 @@ private fun ToolGroupCard(
                     modifier = Modifier
                         .clip(HerdrShapes.Small)
                         .background(if (expanded && allDiffsShown) HerdrColors.AccentSubtle else diffGreenSubtle)
-                        .clickable {
+                        .clickable(role = Role.Button) {
                             expanded = true
                             expandedDiffStepIndices = if (allDiffsShown) emptySet() else diffIndices.toSet()
                         }
@@ -2822,6 +2947,8 @@ private fun ToolGroupCard(
                             .background(HerdrColors.Surface)
                             .border(0.6.dp, HerdrColors.Border, HerdrShapes.Small)
                             .combinedClickable(
+                                role = Role.Button,
+                                onLongClickLabel = "复制路径",
                                 onClick = {
                                     if (hasDiffForFile) {
                                         expanded = true
@@ -2892,7 +3019,7 @@ private fun ToolGroupCard(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(HerdrShapes.Small)
-                                    .clickable {
+                                    .clickable(role = Role.Button) {
                                         if (entry.detailLines.isNotEmpty()) thoughtExpanded = !thoughtExpanded
                                     }
                                     .padding(vertical = 2.dp),
@@ -2977,7 +3104,7 @@ private fun ToolGroupCard(
                                             maxLines = 1,
                                             modifier = Modifier
                                                 .clip(HerdrShapes.Small)
-                                                .clickable {
+                                                .clickable(role = Role.Button) {
                                                     expandedDiffStepIndices = if (isDiffOpen) {
                                                         expandedDiffStepIndices - entryIdx
                                                     } else {
@@ -3004,7 +3131,7 @@ private fun ToolGroupCard(
                                             maxLines = 1,
                                             modifier = Modifier
                                                 .clip(HerdrShapes.Small)
-                                                .clickable {
+                                                .clickable(role = Role.Button) {
                                                     if (isStepOpen) {
                                                         expandedStepIndices = expandedStepIndices - rStep
                                                     } else {
@@ -3057,6 +3184,8 @@ private fun ToolGroupCard(
                                             .background(HerdrColors.Canvas)
                                             .border(0.75.dp, HerdrColors.Border, HerdrShapes.Small)
                                             .combinedClickable(
+                                                role = Role.Button,
+                                                onLongClickLabel = "复制输出",
                                                 onClick = {},
                                                 onLongClick = { if (!stepText.isNullOrBlank()) onCopy(stepText) }
                                             )
@@ -3101,7 +3230,7 @@ private fun LoadEarlierTranscriptBanner(
             .clip(HerdrShapes.Pill)
             .background(HerdrColors.Surface)
             .border(0.75.dp, HerdrColors.Border, HerdrShapes.Pill)
-            .clickable(enabled = !isLoading, onClick = onClick)
+            .clickable(enabled = !isLoading, role = Role.Button, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
@@ -3175,20 +3304,17 @@ private fun WorkbenchContextNavStrip(
                 else ->
                     QuadStyle(HerdrColors.AccentSubtle, HerdrColors.Accent, HerdrIcons.Terminal, "屏流 · 切MD")
             }
-            Row(
-                modifier = Modifier
-                    .height(22.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(streamStyle.bg)
-                    .combinedClickable(
-                        onClick = onToggleStreamSource,
-                        onLongClick = {
-                            val clipText = lastError?.takeIf { it.isNotBlank() } ?: sessionId
-                            if (clipText.isNotBlank()) onCopy(clipText)
-                        }
-                    )
-                    .padding(horizontal = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            HerdrCompactChip(
+                onClick = onToggleStreamSource,
+                onLongClick = {
+                    val clipText = lastError?.takeIf { it.isNotBlank() } ?: sessionId
+                    if (clipText.isNotBlank()) onCopy(clipText)
+                },
+                onLongClickLabel = "复制状态",
+                minHeight = 24.dp,
+                shape = RoundedCornerShape(6.dp),
+                background = streamStyle.bg,
+                contentPadding = PaddingValues(horizontal = 7.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Icon(streamStyle.icon, contentDescription = null, tint = streamStyle.fg, modifier = Modifier.size(12.dp))
@@ -3206,7 +3332,7 @@ private fun WorkbenchContextNavStrip(
                 modifier = Modifier
                     .weight(1f)
                     .clip(HerdrShapes.Small)
-                    .clickable(onClick = onOpenTurnDirectory)
+                    .clickable(role = Role.Button, onClick = onOpenTurnDirectory)
                     .padding(horizontal = 4.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -3257,7 +3383,7 @@ private fun WorkbenchContextNavStrip(
             Row(
                 modifier = Modifier
                     .clip(HerdrShapes.Small)
-                    .clickable(onClick = onToggleCollapseOlder)
+                    .clickable(role = Role.Button, onClick = onToggleCollapseOlder)
                     .padding(horizontal = 4.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(3.dp)
@@ -3325,7 +3451,7 @@ private fun TurnDividerHeader(
                 color = HerdrColors.Dim,
                 modifier = Modifier
                     .clip(HerdrShapes.Small)
-                    .clickable(onClick = onCollapse)
+                    .clickable(role = Role.Button, onClick = onCollapse)
                     .padding(horizontal = 6.dp, vertical = 2.dp)
             )
         }
@@ -3345,7 +3471,7 @@ private fun TurnSummaryCard(
             .clip(HerdrShapes.Block)
             .background(HerdrColors.Surface)
             .border(1.dp, HerdrColors.Border.copy(alpha = 0.6f), HerdrShapes.Block)
-            .clickable(onClick = onExpand)
+            .clickable(role = Role.Button, onClick = onExpand)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
@@ -3478,7 +3604,7 @@ private fun LiveWorkingActivityCard(
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier
                     .clip(HerdrShapes.Small)
-                    .clickable(onClick = onExpand)
+                    .clickable(role = Role.Button, onClick = onExpand)
                     .padding(horizontal = 6.dp, vertical = 2.dp)
             )
         }
@@ -3600,11 +3726,13 @@ private fun QueuedPromptsTray(
             )
         }
         items.forEachIndexed { idx, item ->
+            val isItemSending = item.deliveryState == QueuedItemDeliveryState.SENDING
+            val isItemFailed = item.deliveryState == QueuedItemDeliveryState.FAILED
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(HerdrShapes.Small)
-                    .background(HerdrColors.Raised)
+                    .background(if (isItemFailed) HerdrColors.BlockedSubtle else HerdrColors.Raised)
                     .padding(horizontal = 9.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -3612,7 +3740,7 @@ private fun QueuedPromptsTray(
                 Text(
                     "#${idx + 1}",
                     style = HerdrType.Caption.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold),
-                    color = HerdrColors.Accent
+                    color = if (isItemFailed) HerdrColors.Blocked else HerdrColors.Accent
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     val preview = buildList {
@@ -3620,47 +3748,62 @@ private fun QueuedPromptsTray(
                         if (item.attachmentNames.isNotEmpty()) add("${item.attachmentNames.size} 个附件")
                     }.joinToString(" · ")
                     OneLine(preview, HerdrType.Caption, HerdrColors.Foreground)
+                    if (isItemSending) {
+                        OneLine("发送中…", HerdrType.Caption.copy(fontSize = 10.5.sp), HerdrColors.Working)
+                    } else if (isItemFailed) {
+                        OneLine(
+                            "发送失败：${item.lastError ?: "请重试或编辑"}",
+                            HerdrType.Caption.copy(fontSize = 10.5.sp),
+                            HerdrColors.Blocked
+                        )
+                    }
                 }
                 Row(
                     modifier = Modifier
                         .clip(HerdrShapes.Pill)
                         .background(HerdrColors.AccentSubtle)
-                        .clickable { onSendNow(item.id) }
+                        .clickable(enabled = !isItemSending, role = Role.Button) { onSendNow(item.id) }
                         .padding(horizontal = 7.dp, vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     Icon(HerdrIcons.Bolt, contentDescription = null, tint = HerdrColors.Accent, modifier = Modifier.size(11.dp))
-                    Text("插话", style = HerdrType.Caption.copy(fontSize = 11.sp), color = HerdrColors.Accent, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        if (isItemFailed) "重试" else "插话",
+                        style = HerdrType.Caption.copy(fontSize = 11.sp),
+                        color = HerdrColors.Accent,
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
                 Box(
                     modifier = Modifier
                         .clip(HerdrShapes.Pill)
                         .background(HerdrColors.Surface)
-                        .clickable { onEdit(item.id) }
+                        .clickable(enabled = !isItemSending, role = Role.Button) { onEdit(item.id) }
                         .padding(horizontal = 7.dp, vertical = 3.dp)
                 ) {
                     Text("编辑", style = HerdrType.Caption.copy(fontSize = 11.sp), color = HerdrColors.Foreground)
                 }
-                if (idx > 0) {
-                    Box(
-                        modifier = Modifier
-                            .clip(HerdrShapes.Pill)
-                            .background(HerdrColors.Surface)
-                            .clickable { onMoveToTop(item.id) }
-                            .padding(horizontal = 6.dp, vertical = 3.dp)
+                if (idx > 0 && !isItemSending) {
+                    HerdrCompactActionTarget(
+                        contentDescription = "置顶排队消息",
+                        onClick = { onMoveToTop(item.id) },
+                        minSize = 24.dp,
+                        shape = HerdrShapes.Pill,
+                        background = HerdrColors.Surface,
+                        clearChildSemantics = true
                     ) {
                         Text("↑", style = HerdrType.Caption.copy(fontSize = 11.sp), color = HerdrColors.Muted)
                     }
                 }
-                Box(
-                    modifier = Modifier
-                        .size(22.dp)
-                        .clip(CircleShape)
-                        .clickable { onRemove(item.id) },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Default.Close, "移除排队消息", tint = HerdrColors.Dim, modifier = Modifier.size(13.dp))
+                if (!isItemSending) {
+                    HerdrCompactActionTarget(
+                        contentDescription = "移除排队消息",
+                        onClick = { onRemove(item.id) },
+                        minSize = 24.dp
+                    ) {
+                        Icon(Icons.Default.Close, contentDescription = null, tint = HerdrColors.Dim, modifier = Modifier.size(13.dp))
+                    }
                 }
             }
         }
@@ -3693,7 +3836,7 @@ private fun TurnChangedFilesFooter(
                     .clip(HerdrShapes.Small)
                     .background(HerdrColors.Surface)
                     .border(0.6.dp, HerdrColors.Border, HerdrShapes.Small)
-                    .clickable { onCopy(file) }
+                    .clickable(role = Role.Button) { onCopy(file) }
                     .padding(horizontal = 8.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -3732,33 +3875,7 @@ private fun TerminalQuickSwitcherSheet(
     onDismiss: () -> Unit
 ) {
     if (!visible) return
-    BackHandler(enabled = true) { onDismiss() }
-    val sheetShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = if (HerdrColors.IsLight) 0.36f else 0.56f))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onDismiss
-            )
-    ) {
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .clip(sheetShape)
-                .background(HerdrColors.Surface)
-                .border(0.75.dp, HerdrColors.Border, sheetShape)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {}
-                )
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
+    HerdrModalBottomSheet(onDismiss = onDismiss) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -3780,7 +3897,7 @@ private fun TerminalQuickSwitcherSheet(
                         .size(30.dp)
                         .clip(CircleShape)
                         .background(HerdrColors.Raised)
-                        .clickable(onClick = onDismiss),
+                        .clickable(role = Role.Button, onClick = onDismiss),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(Icons.Default.Close, "关闭", tint = HerdrColors.Muted, modifier = Modifier.size(16.dp))
@@ -3810,7 +3927,7 @@ private fun TerminalQuickSwitcherSheet(
                                 if (isCurrent) HerdrColors.Accent.copy(alpha = 0.35f) else HerdrColors.Border.copy(alpha = 0.75f),
                                 rowShape
                             )
-                            .clickable { onSelectTerminal(t) }
+                            .clickable(role = Role.Button) { onSelectTerminal(t) }
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -3852,7 +3969,6 @@ private fun TerminalQuickSwitcherSheet(
                     }
                 }
             }
-        }
     }
 }
 
@@ -3872,7 +3988,6 @@ private fun TurnDirectorySheet(
     onDismiss: () -> Unit
 ) {
     if (!visible) return
-    BackHandler(enabled = true) { onDismiss() }
     val olderCollapsible = remember(turns) {
         turns.dropLast(1).filter { !it.hasInteractiveCard && !it.isRunning }
     }
@@ -3890,32 +4005,7 @@ private fun TurnDirectorySheet(
         }
     }
 
-    val sheetShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = if (HerdrColors.IsLight) 0.36f else 0.56f))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onDismiss
-            )
-    ) {
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .clip(sheetShape)
-                .background(HerdrColors.Surface)
-                .border(0.75.dp, HerdrColors.Border, sheetShape)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {}
-                )
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
+    HerdrModalBottomSheet(onDismiss = onDismiss) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -3936,7 +4026,7 @@ private fun TurnDirectorySheet(
                         modifier = Modifier
                             .clip(HerdrShapes.Small)
                             .background(HerdrColors.Raised)
-                            .clickable(onClick = onToggleCollapseOlder)
+                            .clickable(role = Role.Button, onClick = onToggleCollapseOlder)
                             .padding(horizontal = 8.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -3959,7 +4049,7 @@ private fun TurnDirectorySheet(
                         .size(30.dp)
                         .clip(CircleShape)
                         .background(HerdrColors.Raised)
-                        .clickable(onClick = onDismiss),
+                        .clickable(role = Role.Button, onClick = onDismiss),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(Icons.Default.Close, "关闭", tint = HerdrColors.Muted, modifier = Modifier.size(16.dp))
@@ -3995,7 +4085,7 @@ private fun TurnDirectorySheet(
                                 if (isActive) HerdrColors.Accent.copy(alpha = 0.35f) else HerdrColors.Border.copy(alpha = 0.75f),
                                 rowShape
                             )
-                            .clickable { onJumpToTurn(turn) }
+                            .clickable(role = Role.Button) { onJumpToTurn(turn) }
                             .padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -4043,7 +4133,6 @@ private fun TurnDirectorySheet(
                     }
                 }
             }
-        }
     }
 }
 
