@@ -1,5 +1,6 @@
 package dev.herdr.android.ui.fleet
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -37,7 +38,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.background
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
@@ -63,6 +63,7 @@ import dev.herdr.android.ui.components.HerdrShapes
 import dev.herdr.android.ui.components.OneLine
 import dev.herdr.android.ui.components.SectionEyebrow
 import dev.herdr.android.ui.components.StatusDot
+import dev.herdr.android.ui.components.StatusIndicatorShape
 import dev.herdr.android.ui.components.StatusLabel
 import dev.herdr.android.ui.components.agentAppLabel
 import dev.herdr.android.ui.components.statusToneOf
@@ -77,13 +78,17 @@ internal fun agentTitleOf(item: TerminalSummary): String {
 }
 
 /** Compact metadata: "t19 · worker · Antigravity · 328 轮". */
-internal fun agentMetaOf(item: TerminalSummary, includeName: Boolean = true): String = buildList {
-    add(item.address.substringAfterLast('/').ifBlank { item.address })
-    val ws = item.workspaceSubtitle.takeIf { it.isNotBlank() && it != "~" }
-    if (includeName && ws != null) item.name?.takeIf { it.isNotBlank() }?.let { add(it) }
-    add(agentAppLabel(item.agentApp))
-    if (item.turn > 0) add("${item.turn} 轮")
-}.joinToString(" · ")
+internal fun agentMetaOf(
+    item: TerminalSummary,
+    includeName: Boolean = true,
+): String =
+    buildList {
+        add(item.address.substringAfterLast('/').ifBlank { item.address })
+        val ws = item.workspaceSubtitle.takeIf { it.isNotBlank() && it != "~" }
+        if (includeName && ws != null) item.name?.takeIf { it.isNotBlank() }?.let { add(it) }
+        add(agentAppLabel(item.agentApp))
+        if (item.turn > 0) add("${item.turn} 轮")
+    }.joinToString(" · ")
 
 @Composable
 fun FleetInboxPane(
@@ -107,47 +112,50 @@ fun FleetInboxPane(
     onQuickDispatch: (TerminalSummary, String, Boolean) -> Unit,
     onAcknowledgeDone: (TerminalSummary) -> Unit,
     onConnectNow: () -> Unit,
-    onEnterDemoMode: () -> Unit
+    onEnterDemoMode: () -> Unit,
 ) {
     val liveTerminals = remember(allTerminals) { allTerminals.filter { it.state == "live" } }
-    val childrenByParent = remember(liveTerminals) {
-        val byAddress = liveTerminals.associateBy { it.address }
-        val byShortId = liveTerminals.associateBy { it.address.substringAfterLast('/') }
-        val result = mutableMapOf<String, MutableList<TerminalSummary>>()
-        for (term in liveTerminals) {
-            val rawParent = term.parent?.trim().orEmpty()
-            if (rawParent.isEmpty()) continue
-            val parent = byAddress[rawParent] ?: byShortId[rawParent.substringAfterLast('/')]
-            if (parent != null && parent.address != term.address) {
-                result.getOrPut(parent.address) { mutableListOf() }.add(term)
+    val childrenByParent =
+        remember(liveTerminals) {
+            val byAddress = liveTerminals.associateBy { it.address }
+            val byShortId = liveTerminals.associateBy { it.address.substringAfterLast('/') }
+            val result = mutableMapOf<String, MutableList<TerminalSummary>>()
+            for (term in liveTerminals) {
+                val rawParent = term.parent?.trim().orEmpty()
+                if (rawParent.isEmpty()) continue
+                val parent = byAddress[rawParent] ?: byShortId[rawParent.substringAfterLast('/')]
+                if (parent != null && parent.address != term.address) {
+                    result.getOrPut(parent.address) { mutableListOf() }.add(term)
+                }
             }
+            result
         }
-        result
-    }
 
-    val bucketCounts = remember(liveTerminals, acknowledgedDoneTurns) {
-        countFleetInboxBuckets(liveTerminals, acknowledgedDoneTurns)
-    }
+    val bucketCounts =
+        remember(liveTerminals, acknowledgedDoneTurns) {
+            countFleetInboxBuckets(liveTerminals, acknowledgedDoneTurns)
+        }
     val urgentCount = bucketCounts.urgent
     val readyCount = bucketCounts.ready
     val workingCount = bucketCounts.working
     val quietCount = bucketCounts.quiet
 
-    val (urgentNodes, readyNodes, workingNodes, quietNodes) = remember(nodes, acknowledgedDoneTurns) {
-        val u = ArrayList<AgentTreeNode>()
-        val r = ArrayList<AgentTreeNode>()
-        val w = ArrayList<AgentTreeNode>()
-        val q = ArrayList<AgentTreeNode>()
-        for (node in nodes) {
-            when (classifyFleetInboxBucket(node.summary, acknowledgedDoneTurns)) {
-                FleetInboxBucket.URGENT -> u.add(node)
-                FleetInboxBucket.READY -> r.add(node)
-                FleetInboxBucket.WORKING -> w.add(node)
-                FleetInboxBucket.QUIET -> q.add(node)
+    val (urgentNodes, readyNodes, workingNodes, quietNodes) =
+        remember(nodes, acknowledgedDoneTurns) {
+            val u = ArrayList<AgentTreeNode>()
+            val r = ArrayList<AgentTreeNode>()
+            val w = ArrayList<AgentTreeNode>()
+            val q = ArrayList<AgentTreeNode>()
+            for (node in nodes) {
+                when (classifyFleetInboxBucket(node.summary, acknowledgedDoneTurns)) {
+                    FleetInboxBucket.URGENT -> u.add(node)
+                    FleetInboxBucket.READY -> r.add(node)
+                    FleetInboxBucket.WORKING -> w.add(node)
+                    FleetInboxBucket.QUIET -> q.add(node)
+                }
             }
+            listOf(u, r, w, q)
         }
-        listOf(u, r, w, q)
-    }
 
     var archiveExpanded by remember(currentFilter) {
         mutableStateOf(currentFilter == AgentStateWord.IDLE)
@@ -156,7 +164,7 @@ fun FleetInboxPane(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item(key = "header") {
             InboxHeader(
@@ -167,7 +175,7 @@ fun FleetInboxPane(
                 readyCount = readyCount,
                 onRefresh = onRefresh,
                 onOpenSettings = onOpenSettings,
-                onOpenConnection = onOpenConnection
+                onOpenConnection = onOpenConnection,
             )
         }
 
@@ -177,7 +185,7 @@ fun FleetInboxPane(
                     connectionState = connectionState,
                     onConnectNow = onConnectNow,
                     onEnterDemoMode = onEnterDemoMode,
-                    onOpenConnection = onOpenConnection
+                    onOpenConnection = onOpenConnection,
                 )
             }
         }
@@ -185,18 +193,33 @@ fun FleetInboxPane(
         if (totalLiveCount > 0) {
             item(key = "filters") {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .selectableGroup()
-                        .padding(vertical = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .selectableGroup()
+                            .padding(vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     HerdrFilterTab("全部", totalLiveCount, currentFilter == null, { onSelectFilter(null) })
-                    HerdrFilterTab("待处理", urgentCount, currentFilter == AgentStateWord.BLOCKED, { onSelectFilter(AgentStateWord.BLOCKED) },
-                        dotColor = if (urgentCount > 0) HerdrColors.Blocked else null)
-                    HerdrFilterTab("待派活", readyCount, currentFilter == AgentStateWord.DONE, { onSelectFilter(AgentStateWord.DONE) },
-                        dotColor = if (readyCount > 0) HerdrColors.Done else null)
+                    HerdrFilterTab(
+                        "待处理",
+                        urgentCount,
+                        currentFilter == AgentStateWord.BLOCKED,
+                        { onSelectFilter(AgentStateWord.BLOCKED) },
+                        dotColor = if (urgentCount > 0) HerdrColors.Blocked else null,
+                        dotShape = StatusIndicatorShape.DIAMOND,
+                        dotContentDescription = if (urgentCount > 0) "存在待处理项" else null,
+                    )
+                    HerdrFilterTab(
+                        "待派活",
+                        readyCount,
+                        currentFilter == AgentStateWord.DONE,
+                        { onSelectFilter(AgentStateWord.DONE) },
+                        dotColor = if (readyCount > 0) HerdrColors.Done else null,
+                        dotShape = StatusIndicatorShape.CHECK_BADGE,
+                        dotContentDescription = if (readyCount > 0) "存在刚完成项" else null,
+                    )
                     HerdrFilterTab("运行中", workingCount, currentFilter == AgentStateWord.WORKING, { onSelectFilter(AgentStateWord.WORKING) })
                     HerdrFilterTab("归档", quietCount, currentFilter == AgentStateWord.IDLE, { onSelectFilter(AgentStateWord.IDLE) })
                 }
@@ -209,7 +232,7 @@ fun FleetInboxPane(
                     connected = connectionState is ConnectionState.Connected,
                     filtered = currentFilter != null && totalLiveCount > 0,
                     totalLiveCount = totalLiveCount,
-                    onClearFilter = { onSelectFilter(null) }
+                    onClearFilter = { onSelectFilter(null) },
                 )
             }
             return@LazyColumn
@@ -228,18 +251,19 @@ fun FleetInboxPane(
                     isAttached = node.summary.address == activeTerminalAddress,
                     receipt = dispatchedReceipts[node.summary.address],
                     onOpen = { onCardClick(node.summary) },
-                    onSelectChild = onCardClick
+                    onSelectChild = onCardClick,
                 ) {
                     val rawPrev = terminalPreviews[node.summary.address]
-                    val actions = digest?.urgentActions ?: remember(node.summary, rawPrev) {
-                        StructuredTerminalReader.extractQuickActions(rawPrev, node.summary).take(2)
-                    }
+                    val actions =
+                        digest?.urgentActions ?: remember(node.summary, rawPrev) {
+                            StructuredTerminalReader.extractQuickActions(rawPrev, node.summary).take(2)
+                        }
                     actions.forEachIndexed { idx, action ->
                         HerdrButton(
                             text = action.label,
                             onClick = { onQuickDispatch(node.summary, action.payload, action.isSpecialKey) },
                             kind = if (idx == 0) HerdrButtonKind.Primary else HerdrButtonKind.Neutral,
-                            compact = true
+                            compact = true,
                         )
                     }
                     HerdrButton(text = "打开", onClick = { onCardClick(node.summary) }, kind = HerdrButtonKind.Ghost, compact = true)
@@ -267,22 +291,22 @@ fun FleetInboxPane(
                             onClick = { onAcknowledgeDone(node.summary) },
                             size = 36.dp,
                             iconSize = 18.dp,
-                            tint = HerdrColors.Dim
+                            tint = HerdrColors.Dim,
                         )
-                    }
+                    },
                 ) {
                     HerdrButton(
                         text = "写下一轮",
                         onClick = { onWriteNextInstruction(node.summary) },
                         kind = HerdrButtonKind.Tonal,
                         icon = Icons.Default.Edit,
-                        compact = true
+                        compact = true,
                     )
                     HerdrButton(
                         text = "继续",
                         onClick = { onQuickDispatch(node.summary, "继续", false) },
                         kind = HerdrButtonKind.Neutral,
-                        compact = true
+                        compact = true,
                     )
                 }
             }
@@ -302,7 +326,7 @@ fun FleetInboxPane(
                             isAttached = node.summary.address == activeTerminalAddress,
                             receipt = dispatchedReceipts[node.summary.address],
                             acknowledged = false,
-                            onClick = { onCardClick(node.summary) }
+                            onClick = { onCardClick(node.summary) },
                         )
                     }
                 }
@@ -312,12 +336,13 @@ fun FleetInboxPane(
         if (quietNodes.isNotEmpty()) {
             item(key = "h_quiet") {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(HerdrShapes.Control)
-                        .clickable(role = Role.Button) { archiveExpanded = !archiveExpanded }
-                        .padding(start = 4.dp, end = 4.dp, top = 10.dp, bottom = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(HerdrShapes.Control)
+                            .clickable(role = Role.Button) { archiveExpanded = !archiveExpanded }
+                            .padding(start = 4.dp, end = 4.dp, top = 10.dp, bottom = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text("空闲与已阅", style = HerdrType.Caption, color = HerdrColors.Muted, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.width(8.dp))
@@ -327,7 +352,7 @@ fun FleetInboxPane(
                         imageVector = if (archiveExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                         contentDescription = if (archiveExpanded) "收起" else "展开",
                         tint = HerdrColors.Dim,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(18.dp),
                     )
                 }
             }
@@ -344,7 +369,7 @@ fun FleetInboxPane(
                                 isAttached = node.summary.address == activeTerminalAddress,
                                 receipt = null,
                                 acknowledged = node.summary.agentStatus == AgentStateWord.DONE,
-                                onClick = { onCardClick(node.summary) }
+                                onClick = { onCardClick(node.summary) },
                             )
                         }
                     }
@@ -363,22 +388,24 @@ private fun InboxHeader(
     readyCount: Int,
     onRefresh: () -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenConnection: () -> Unit
+    onOpenConnection: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f).padding(start = 4.dp)) {
                 Text("牧群", style = HerdrType.Title, color = HerdrColors.Foreground)
                 Spacer(Modifier.height(2.dp))
-                val summaryLine = when {
-                    connectionState !is ConnectionState.Connected -> "未连接"
-                    totalLiveCount == 0 -> "暂无 Agent"
-                    urgentCount + readyCount == 0 -> "$totalLiveCount 个 Agent · 都在正常推进"
-                    else -> buildList {
-                        if (urgentCount > 0) add("$urgentCount 个等你处理")
-                        if (readyCount > 0) add("$readyCount 个等下一步")
-                    }.joinToString("，")
-                }
+                val summaryLine =
+                    when {
+                        connectionState !is ConnectionState.Connected -> "未连接"
+                        totalLiveCount == 0 -> "暂无 Agent"
+                        urgentCount + readyCount == 0 -> "$totalLiveCount 个 Agent · 都在正常推进"
+                        else ->
+                            buildList {
+                                if (urgentCount > 0) add("$urgentCount 个等你处理")
+                                if (readyCount > 0) add("$readyCount 个等下一步")
+                            }.joinToString("，")
+                    }
                 Text(summaryLine, style = HerdrType.Label, color = HerdrColors.Muted, fontWeight = FontWeight.Normal)
             }
             HerdrIconButton(Icons.Default.Refresh, "刷新", onRefresh)
@@ -386,27 +413,49 @@ private fun InboxHeader(
         }
         Spacer(Modifier.height(10.dp))
         // Connection status line: quiet when healthy, tappable to open diagnostics.
-        val (dot, text) = when (connectionState) {
-            is ConnectionState.Connected -> HerdrColors.Done to "已连接 · $hostLabel"
-            is ConnectionState.Connecting -> HerdrColors.Working to "正在连接 · ${connectionState.activeStage.title}"
-            is ConnectionState.Failed -> HerdrColors.Blocked to "连接受阻 · ${connectionState.failedStage.title}"
-            ConnectionState.Disconnected -> HerdrColors.Idle to "未连接 · $hostLabel"
-        }
+        val (dot, text, connShape) =
+            when (connectionState) {
+                is ConnectionState.Connected ->
+                    Triple(
+                        HerdrColors.Done,
+                        "已连接 · $hostLabel",
+                        StatusIndicatorShape.CHECK_BADGE,
+                    )
+                is ConnectionState.Connecting ->
+                    Triple(
+                        HerdrColors.Working,
+                        "正在连接 · ${connectionState.activeStage.title}",
+                        StatusIndicatorShape.DOUBLE_RING,
+                    )
+                is ConnectionState.Failed ->
+                    Triple(
+                        HerdrColors.Blocked,
+                        "连接受阻 · ${connectionState.failedStage.title}",
+                        StatusIndicatorShape.DIAMOND,
+                    )
+                ConnectionState.Disconnected ->
+                    Triple(
+                        HerdrColors.Idle,
+                        "未连接 · $hostLabel",
+                        StatusIndicatorShape.HOLLOW_RING,
+                    )
+            }
         Row(
-            modifier = Modifier
-                .clip(HerdrShapes.Pill)
-                .clickable(role = Role.Button, onClick = onOpenConnection)
-                .padding(horizontal = 4.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
+            modifier =
+                Modifier
+                    .clip(HerdrShapes.Pill)
+                    .clickable(role = Role.Button, onClick = onOpenConnection)
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            StatusDot(dot, 7.dp, pulsing = connectionState is ConnectionState.Connecting)
+            StatusDot(dot, 7.dp, pulsing = connectionState is ConnectionState.Connecting, shape = connShape)
             Spacer(Modifier.width(8.dp))
             OneLine(text, HerdrType.Caption, HerdrColors.Muted)
             Icon(
                 Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = null,
                 tint = HerdrColors.Dim,
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(16.dp),
             )
         }
     }
@@ -417,36 +466,47 @@ private fun ConnectionBanner(
     connectionState: ConnectionState,
     onConnectNow: () -> Unit,
     onEnterDemoMode: () -> Unit,
-    onOpenConnection: () -> Unit
+    onOpenConnection: () -> Unit,
 ) {
     HerdrCard {
-        val (title, detail) = when (connectionState) {
-            is ConnectionState.Connecting ->
-                "正在连接工作站" to "第 ${connectionState.activeStage.stepNumber} 步 · ${connectionState.activeStage.title}"
-            is ConnectionState.Failed ->
-                "连接没有成功" to connectionState.message
-            else -> "连接你的工作站" to "连上后，所有 Agent 会按「需要你处理 / 刚完成 / 运行中」自动分组。"
-        }
-        val statusLiveRegionModifier = when (connectionState) {
-            is ConnectionState.Failed -> Modifier.semantics(mergeDescendants = true) {
-                liveRegion = LiveRegionMode.Assertive
+        val (title, detail) =
+            when (connectionState) {
+                is ConnectionState.Connecting ->
+                    "正在连接工作站" to "第 ${connectionState.activeStage.stepNumber} 步 · ${connectionState.activeStage.title}"
+                is ConnectionState.Failed ->
+                    "连接没有成功" to connectionState.message
+                else -> "连接你的工作站" to "连上后，所有 Agent 会按「需要你处理 / 刚完成 / 运行中」自动分组。"
             }
-            is ConnectionState.Connecting -> Modifier.semantics(mergeDescendants = true) {
-                liveRegion = LiveRegionMode.Polite
+        val statusLiveRegionModifier =
+            when (connectionState) {
+                is ConnectionState.Failed ->
+                    Modifier.semantics(mergeDescendants = true) {
+                        liveRegion = LiveRegionMode.Assertive
+                    }
+                is ConnectionState.Connecting ->
+                    Modifier.semantics(mergeDescendants = true) {
+                        liveRegion = LiveRegionMode.Polite
+                    }
+                else -> Modifier
             }
-            else -> Modifier
-        }
         Column(modifier = statusLiveRegionModifier) {
             Text(title, style = HerdrType.Heading, color = HerdrColors.Foreground)
             Spacer(Modifier.height(4.dp))
-            Text(detail, style = HerdrType.Label, color = HerdrColors.Muted, fontWeight = FontWeight.Normal, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Text(
+                detail,
+                style = HerdrType.Label,
+                color = HerdrColors.Muted,
+                fontWeight = FontWeight.Normal,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
         Spacer(Modifier.height(14.dp))
         HRow {
             HerdrButton(
                 text = if (connectionState is ConnectionState.Connecting) "重新连接" else "连接",
                 onClick = onConnectNow,
-                kind = HerdrButtonKind.Primary
+                kind = HerdrButtonKind.Primary,
             )
             HerdrButton(text = "离线演示", onClick = onEnterDemoMode, kind = HerdrButtonKind.Neutral)
             HerdrButton(text = "诊断", onClick = onOpenConnection, kind = HerdrButtonKind.Ghost)
@@ -455,30 +515,37 @@ private fun ConnectionBanner(
 }
 
 @Composable
-private fun EmptyInbox(connected: Boolean, filtered: Boolean, totalLiveCount: Int, onClearFilter: () -> Unit) {
+private fun EmptyInbox(
+    connected: Boolean,
+    filtered: Boolean,
+    totalLiveCount: Int,
+    onClearFilter: () -> Unit,
+) {
     Column(
         modifier = Modifier.fillMaxWidth().padding(vertical = 56.dp, horizontal = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            text = when {
-                filtered -> "这个分组里没有 Agent"
-                connected -> "工作站上还没有 Agent"
-                else -> "连接后在这里分诊"
-            },
+            text =
+                when {
+                    filtered -> "这个分组里没有 Agent"
+                    connected -> "工作站上还没有 Agent"
+                    else -> "连接后在这里分诊"
+                },
             style = HerdrType.Heading,
-            color = HerdrColors.Foreground
+            color = HerdrColors.Foreground,
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            text = when {
-                filtered -> "共 $totalLiveCount 个 Agent，切回「全部」查看。"
-                connected -> "在电脑上启动 Agent 后会自动出现。"
-                else -> "需要你处理的 Agent 会排在最前面。"
-            },
+            text =
+                when {
+                    filtered -> "共 $totalLiveCount 个 Agent，切回「全部」查看。"
+                    connected -> "在电脑上启动 Agent 后会自动出现。"
+                    else -> "需要你处理的 Agent 会排在最前面。"
+                },
             style = HerdrType.Label,
             color = HerdrColors.Muted,
-            fontWeight = FontWeight.Normal
+            fontWeight = FontWeight.Normal,
         )
         if (filtered) {
             Spacer(Modifier.height(16.dp))
@@ -500,7 +567,7 @@ private fun AgentActionCard(
     onOpen: () -> Unit,
     onSelectChild: (TerminalSummary) -> Unit,
     trailing: (@Composable () -> Unit)? = null,
-    actions: @Composable () -> Unit
+    actions: @Composable () -> Unit,
 ) {
     val tone = statusToneOf(item.agentStatus, acknowledged)
     val headline = precomputedHeadline ?: remember(item, rawPreview) { StructuredTerminalReader.extractLatestHeadline(rawPreview, item) }
@@ -523,18 +590,19 @@ private fun AgentActionCard(
             color = HerdrColors.Foreground,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(end = 4.dp)
+            modifier = Modifier.padding(end = 4.dp),
         )
         if (headline.isNotBlank()) {
             Spacer(Modifier.height(8.dp))
             if (isUrgent) {
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(end = 4.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(tone.tint)
-                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(end = 4.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(tone.tint)
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
                 ) {
                     Text(headline, style = HerdrType.Body, color = HerdrColors.Foreground, maxLines = 4, overflow = TextOverflow.Ellipsis)
                 }
@@ -545,7 +613,7 @@ private fun AgentActionCard(
                     color = HerdrColors.Muted,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(end = 4.dp)
+                    modifier = Modifier.padding(end = 4.dp),
                 )
             }
         }
@@ -562,7 +630,7 @@ private fun AgentActionCard(
             Row(
                 modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
             ) { actions() }
             if (trailing != null) {
                 Spacer(Modifier.width(4.dp))
@@ -573,29 +641,40 @@ private fun AgentActionCard(
 }
 
 @Composable
-private fun ChildAgentsLine(children: List<TerminalSummary>, onSelectChild: (TerminalSummary) -> Unit) {
+private fun ChildAgentsLine(
+    children: List<TerminalSummary>,
+    onSelectChild: (TerminalSummary) -> Unit,
+) {
     Row(
         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text("子 Agent", style = HerdrType.Caption, color = HerdrColors.Dim)
         children.forEach { child ->
             val tone = statusToneOf(child.agentStatus)
             Row(
-                modifier = Modifier
-                    .clip(HerdrShapes.Pill)
-                    .background(HerdrColors.Raised)
-                    .clickable(role = Role.Button) { onSelectChild(child) }
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically
+                modifier =
+                    Modifier
+                        .clip(HerdrShapes.Pill)
+                        .background(HerdrColors.Raised)
+                        .clickable(role = Role.Button) { onSelectChild(child) }
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                StatusDot(tone.color, 6.dp, tone.pulsing)
+                StatusDot(
+                    color = tone.color,
+                    size = 6.dp,
+                    pulsing = tone.pulsing,
+                    shape = tone.shape,
+                    contentDescription = tone.label,
+                )
                 Spacer(Modifier.width(6.dp))
-                val label = buildString {
-                    append(child.address.substringAfterLast('/'))
-                    child.name?.takeIf { it.isNotBlank() }?.let { append(' ').append(it) }
-                }
+                val label =
+                    buildString {
+                        append(child.address.substringAfterLast('/'))
+                        child.name?.takeIf { it.isNotBlank() }?.let { append(' ').append(it) }
+                    }
                 Text(label, style = HerdrType.Caption, color = HerdrColors.Foreground, maxLines = 1)
             }
         }
@@ -605,10 +684,11 @@ private fun ChildAgentsLine(children: List<TerminalSummary>, onSelectChild: (Ter
 @Composable
 private fun ReceiptLine(receipt: DispatchedReceipt) {
     Row(
-        modifier = Modifier.semantics(mergeDescendants = true) {
-            liveRegion = LiveRegionMode.Polite
-        },
-        verticalAlignment = Alignment.CenterVertically
+        modifier =
+            Modifier.semantics(mergeDescendants = true) {
+                liveRegion = LiveRegionMode.Polite
+            },
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Default.Check, contentDescription = null, tint = HerdrColors.Done, modifier = Modifier.size(14.dp))
         Spacer(Modifier.width(6.dp))
@@ -626,19 +706,26 @@ private fun AgentCompactRow(
     isAttached: Boolean,
     receipt: DispatchedReceipt?,
     acknowledged: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
 ) {
     val tone = statusToneOf(item.agentStatus, acknowledged)
     val headline = precomputedHeadline ?: remember(item, rawPreview) { StructuredTerminalReader.extractLatestHeadline(rawPreview, item) }
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(start = 16.dp, end = 10.dp, top = 12.dp, bottom = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(start = 16.dp, end = 10.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(modifier = Modifier.width(20.dp), contentAlignment = Alignment.CenterStart) {
-            StatusDot(tone.color, 8.dp, tone.pulsing)
+            StatusDot(
+                color = tone.color,
+                size = 8.dp,
+                pulsing = tone.pulsing,
+                shape = tone.shape,
+                contentDescription = tone.label,
+            )
         }
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -649,11 +736,12 @@ private fun AgentCompactRow(
                 }
             }
             Spacer(Modifier.height(2.dp))
-            val sub = when {
-                receipt != null -> "已发送「${receipt.text}」"
-                headline.isNotBlank() -> headline
-                else -> tone.label
-            }
+            val sub =
+                when {
+                    receipt != null -> "已发送「${receipt.text}」"
+                    headline.isNotBlank() -> headline
+                    else -> tone.label
+                }
             OneLine(sub, HerdrType.Caption, if (receipt != null) HerdrColors.Done else HerdrColors.Muted)
         }
         Spacer(Modifier.width(8.dp))
@@ -667,7 +755,7 @@ private fun AgentCompactRow(
             Icons.AutoMirrored.Filled.KeyboardArrowRight,
             contentDescription = null,
             tint = HerdrColors.Dim,
-            modifier = Modifier.size(18.dp)
+            modifier = Modifier.size(18.dp),
         )
     }
 }

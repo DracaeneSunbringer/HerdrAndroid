@@ -13,15 +13,6 @@ import dev.herdr.android.connection.HerdrConnectionController
 import dev.herdr.android.connection.HerdrConnectionControllerFactory
 import dev.herdr.android.connection.HostPlatform
 import dev.herdr.android.connection.RemoteTranscriptSidecar
-import dev.herdr.android.ui.terminal.AgyAgentMode
-import dev.herdr.android.ui.terminal.AgyBtwCardState
-import dev.herdr.android.ui.terminal.AgyBtwTurn
-import dev.herdr.android.ui.terminal.AgyInteractiveParser
-import dev.herdr.android.ui.terminal.AgySlashModalKind
-import dev.herdr.android.ui.terminal.AskNavDirection
-import dev.herdr.android.ui.terminal.SequenceOperation
-import dev.herdr.android.ui.workbench.SequenceExecutionStatus
-import dev.herdr.android.ui.workbench.TerminalSequenceCoordinator
 import dev.herdr.android.connection.ZeroTierOverlayRegistry
 import dev.herdr.android.connection.ZeroTierOverlayState
 import dev.herdr.android.connection.ZeroTierOverlayTransport
@@ -35,7 +26,14 @@ import dev.herdr.android.security.HerdrSecretStore
 import dev.herdr.android.security.SecretStore
 import dev.herdr.android.service.HerdrKeepAliveCoordinator
 import dev.herdr.android.ui.fleet.matchesFleetStatusFilter
+import dev.herdr.android.ui.terminal.AgyAgentMode
+import dev.herdr.android.ui.terminal.AgyBtwCardState
+import dev.herdr.android.ui.terminal.AgyBtwTurn
+import dev.herdr.android.ui.terminal.AgyInteractiveParser
+import dev.herdr.android.ui.terminal.AgySlashModalKind
+import dev.herdr.android.ui.terminal.AskNavDirection
 import dev.herdr.android.ui.terminal.QuickReplyAction
+import dev.herdr.android.ui.terminal.SequenceOperation
 import dev.herdr.android.ui.terminal.StructuredTerminalReader
 import dev.herdr.android.ui.terminal.TerminalDialect
 import dev.herdr.android.ui.terminal.TerminalSemanticBlock
@@ -45,6 +43,8 @@ import dev.herdr.android.ui.theme.HerdrColors
 import dev.herdr.android.ui.theme.HerdrThemePreset
 import dev.herdr.android.ui.theme.HerdrThemeTriad
 import dev.herdr.android.ui.workbench.ImageUploadPreparer
+import dev.herdr.android.ui.workbench.SequenceExecutionStatus
+import dev.herdr.android.ui.workbench.TerminalSequenceCoordinator
 import dev.herdr.android.update.AppUpdateManager
 import dev.herdr.android.update.AppUpdateState
 import dev.herdr.android.update.UpdateStatus
@@ -71,11 +71,14 @@ import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
-enum class WorkspaceTab(val title: String, val badgeCode: String) {
+enum class WorkspaceTab(
+    val title: String,
+    val badgeCode: String,
+) {
     CONNECTION("连接", "CONN"),
     AGENTS("拓扑", "TREE"),
     TERMINAL("终端", "TERM"),
-    SETTINGS("设置", "CONF")
+    SETTINGS("设置", "CONF"),
 }
 
 data class HerdrAppSettings(
@@ -87,26 +90,26 @@ data class HerdrAppSettings(
     val defaultAttachMode: AttachMode = AttachMode.OBSERVE,
     val autoHideTerminalTopBar: Boolean = true,
     val autoHideObserveKeyStrip: Boolean = true,
-    val keepAliveInBackground: Boolean = true
+    val keepAliveInBackground: Boolean = true,
 )
 
 data class AgentTreeNode(
     val summary: TerminalSummary,
     val treeConnectors: List<String> = emptyList(),
     val depth: Int = 0,
-    val effectiveUrgencyRank: Int = 0
+    val effectiveUrgencyRank: Int = 0,
 )
 
 data class DispatchedReceipt(
     val address: String,
     val text: String,
     val sentAtTurn: Int,
-    val timestampMs: Long = android.os.SystemClock.elapsedRealtime()
+    val timestampMs: Long = android.os.SystemClock.elapsedRealtime(),
 )
 
 data class FleetCardDigest(
     val headline: String,
-    val urgentActions: List<QuickReplyAction> = emptyList()
+    val urgentActions: List<QuickReplyAction> = emptyList(),
 )
 
 data class StagedImageAttachment(
@@ -115,16 +118,66 @@ data class StagedImageAttachment(
     val sizeBytes: Long = 0L,
     val remotePath: String? = null,
     val uploading: Boolean = false,
-    val error: String? = null
+    val error: String? = null,
 )
 
-enum class QueuedDispatchMode(val label: String, val badgeText: String) {
-    FOLLOW_UP("本轮结束后自动发", "⏳ 待本轮后自动发送"),
-    MANUAL("暂存待发", "📌 暂存队列")
+enum class QueuedDispatchMode(
+    val label: String,
+    val badgeText: String,
+) {
+    FOLLOW_UP("本轮结束后自动发", "待本轮后自动发送"),
+    MANUAL("暂存待发", "暂存队列"),
 }
 
+/** Semantic severity/category for floating toast banners, mapped to Material Icons in the UI layer. */
+enum class HerdrToastLevel {
+    INFO,
+    SUCCESS,
+    WARNING,
+    ERROR,
+    QUEUE_AUTO,
+    QUEUE_MANUAL,
+    STEER,
+}
+
+/** Structured toast banner payload with monotonic [id] so repeated identical messages reset auto-dismiss. */
+data class HerdrToastMessage(
+    val text: String,
+    val level: HerdrToastLevel = HerdrToastLevel.INFO,
+    val id: Long = 0L,
+)
+
+private val ERROR_TOAST_KEYWORDS = listOf("失败", "拒绝", "无法")
+private val WARNING_TOAST_KEYWORDS = listOf("警告", "暂停", "请先", "不能为空", "请输入", "确认")
+private val SUCCESS_TOAST_KEYWORDS =
+    listOf(
+        "已发送",
+        "已保存",
+        "已导入",
+        "已导出",
+        "已切换",
+        "已恢复",
+        "已同步",
+        "已释放",
+        "已刷新",
+        "已通过",
+        "已下达",
+        "已将",
+    )
+
+internal fun inferToastLevel(message: String): HerdrToastLevel =
+    when {
+        ERROR_TOAST_KEYWORDS.any { message.contains(it) } -> HerdrToastLevel.ERROR
+        WARNING_TOAST_KEYWORDS.any { message.contains(it) } -> HerdrToastLevel.WARNING
+        SUCCESS_TOAST_KEYWORDS.any { message.contains(it) } -> HerdrToastLevel.SUCCESS
+        else -> HerdrToastLevel.INFO
+    }
+
 data class QueuedPromptItem(
-    val id: String = java.util.UUID.randomUUID().toString(),
+    val id: String =
+        java.util.UUID
+            .randomUUID()
+            .toString(),
     val address: String,
     val text: String,
     val attachmentPaths: List<String> = emptyList(),
@@ -134,7 +187,7 @@ data class QueuedPromptItem(
     val createdAtMs: Long = System.currentTimeMillis(),
     val enqueuedAtTurn: Int = 0,
     val deliveryState: QueuedItemDeliveryState = QueuedItemDeliveryState.PENDING,
-    val lastError: String? = null
+    val lastError: String? = null,
 )
 
 internal data class LaunchIntentExtras(
@@ -144,17 +197,16 @@ internal data class LaunchIntentExtras(
     val keyPath: String? = null,
     val ztIdentitySecret: String? = null,
     val useBuiltInZt: Boolean? = null,
-    val autoConnect: Boolean = false
+    val autoConnect: Boolean = false,
 )
 
 class HerdrMainViewModel(
     private val controller: HerdrConnectionController = HerdrConnectionControllerFactory.shared(),
-    private val secretStoreFactory: (Context) -> SecretStore = { HerdrSecretStore.create(it) }
+    private val secretStoreFactory: (Context) -> SecretStore = { HerdrSecretStore.create(it) },
 ) : ViewModel() {
-
     constructor() : this(
         controller = HerdrConnectionControllerFactory.shared(),
-        secretStoreFactory = { HerdrSecretStore.create(it) }
+        secretStoreFactory = { HerdrSecretStore.create(it) },
     )
 
     private var appContext: Context? = null
@@ -162,30 +214,33 @@ class HerdrMainViewModel(
     private var secretStore: SecretStore? = null
     private var storageInitialized = false
 
-    private val _selectedTab = MutableStateFlow(
-        if (HerdrKeepAliveCoordinator.activeSession.value != null) WorkspaceTab.TERMINAL else WorkspaceTab.AGENTS
-    )
+    private val _selectedTab =
+        MutableStateFlow(
+            if (HerdrKeepAliveCoordinator.activeSession.value != null) WorkspaceTab.TERMINAL else WorkspaceTab.AGENTS,
+        )
     val selectedTab: StateFlow<WorkspaceTab> = _selectedTab.asStateFlow()
 
+    @Suppress("ktlint:standard:backing-property-naming")
     private val _navHistory = MutableStateFlow<List<WorkspaceTab>>(emptyList())
 
     private val _appSettings = MutableStateFlow(HerdrAppSettings())
     val appSettings: StateFlow<HerdrAppSettings> = _appSettings.asStateFlow()
 
-    private val _profile = MutableStateFlow(
-        ConnectionProfile(
-            id = "win-workstation",
-            displayName = "Windows 主力机 (LAN / ZeroTier)",
-            host = "192.168.1.100",
-            port = 22,
-            username = "herdr",
-            privateKeyPem = "",
-            privateKeyPathHint = "",
-            expectedHostKeyFingerprint = null,
-            platform = HostPlatform.WINDOWS,
-            hcExecutablePath = """C:\Users\herdr\AppData\Local\Programs\herdr-core\hc.exe"""
+    private val _profile =
+        MutableStateFlow(
+            ConnectionProfile(
+                id = "win-workstation",
+                displayName = "Windows 主力机 (LAN / ZeroTier)",
+                host = "192.168.1.100",
+                port = 22,
+                username = "herdr",
+                privateKeyPem = "",
+                privateKeyPathHint = "",
+                expectedHostKeyFingerprint = null,
+                platform = HostPlatform.WINDOWS,
+                hcExecutablePath = """C:\Users\herdr\AppData\Local\Programs\herdr-core\hc.exe""",
+            ),
         )
-    )
     val profile: StateFlow<ConnectionProfile> = _profile.asStateFlow()
 
     val connectionState: StateFlow<ConnectionState> = controller.connectionState
@@ -194,19 +249,22 @@ class HerdrMainViewModel(
     private val _statusFilter = MutableStateFlow<AgentStateWord?>(null)
     val statusFilter: StateFlow<AgentStateWord?> = _statusFilter.asStateFlow()
 
-    val totalLiveCount: StateFlow<Int> = controller.terminals.map { list ->
-        list.count { it.state == "live" }
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+    val totalLiveCount: StateFlow<Int> =
+        controller.terminals
+            .map { list ->
+                list.count { it.state == "live" }
+            }.stateIn(viewModelScope, SharingStarted.Eagerly, 0)
 
     private val _acknowledgedDoneTurns = MutableStateFlow<Map<String, Int>>(emptyMap())
     val acknowledgedDoneTurns: StateFlow<Map<String, Int>> = _acknowledgedDoneTurns.asStateFlow()
-    val agentTreeNodes: StateFlow<List<AgentTreeNode>> = combine(
-        controller.terminals,
-        _statusFilter,
-        _acknowledgedDoneTurns
-    ) { allTerminals, filter, acked ->
-        buildAgentTree(allTerminals, filter, acked)
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val agentTreeNodes: StateFlow<List<AgentTreeNode>> =
+        combine(
+            controller.terminals,
+            _statusFilter,
+            _acknowledgedDoneTurns,
+        ) { allTerminals, filter, acked ->
+            buildAgentTree(allTerminals, filter, acked)
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private val _activeSession: MutableStateFlow<TerminalSession?> = HerdrKeepAliveCoordinator.activeSession
     val activeSession: StateFlow<TerminalSession?> = _activeSession.asStateFlow()
@@ -220,8 +278,9 @@ class HerdrMainViewModel(
     private val _mobilePtyTargetCols = MutableStateFlow(68)
     val mobilePtyTargetCols: StateFlow<Int> = _mobilePtyTargetCols.asStateFlow()
 
-    private val _toastBanner = MutableStateFlow<String?>(null)
-    val toastBanner: StateFlow<String?> = _toastBanner.asStateFlow()
+    private val toastSequence = AtomicLong(0L)
+    private val _toastBanner = MutableStateFlow<HerdrToastMessage?>(null)
+    val toastBanner: StateFlow<HerdrToastMessage?> = _toastBanner.asStateFlow()
 
     private val _zeroTierOverlayState = MutableStateFlow(ZeroTierOverlayState())
     val zeroTierOverlayState: StateFlow<ZeroTierOverlayState> = _zeroTierOverlayState.asStateFlow()
@@ -266,10 +325,12 @@ class HerdrMainViewModel(
     private val transcriptLocateRetryAtMs = ConcurrentHashMap<String, Long>()
     private val transcriptBackfillJobs = ConcurrentHashMap<String, Job>()
 
-    fun getCachedReaderBlocks(address: String): List<TerminalSemanticBlock> =
-        readerHistoryByAddress[address].orEmpty()
+    fun getCachedReaderBlocks(address: String): List<TerminalSemanticBlock> = readerHistoryByAddress[address].orEmpty()
 
-    fun updateCachedReaderBlocks(address: String, blocks: List<TerminalSemanticBlock>) {
+    fun updateCachedReaderBlocks(
+        address: String,
+        blocks: List<TerminalSemanticBlock>,
+    ) {
         if (blocks.any { it is TerminalSemanticBlock.SessionHeaderBlock } &&
             blocks.none { it is TerminalSemanticBlock.UserPromptBlock }
         ) {
@@ -281,8 +342,9 @@ class HerdrMainViewModel(
 
     private data class DigestCacheEntry(
         val cacheKey: String,
-        val digest: FleetCardDigest
+        val digest: FleetCardDigest,
     )
+
     private val digestCache = ConcurrentHashMap<String, DigestCacheEntry>()
 
     private val sequenceCoordinator by lazy {
@@ -290,43 +352,46 @@ class HerdrMainViewModel(
             scope = HerdrKeepAliveCoordinator.processScope,
             connectionState = controller.connectionState,
             sessionProvider = { addr -> _activeSession.value?.takeIf { it.address == addr } },
-            onToast = { msg -> _toastBanner.value = msg }
+            onToast = { msg -> postToast(msg, inferToastLevel(msg)) },
         )
     }
 
     val sequenceStatus: StateFlow<SequenceExecutionStatus?>
         get() = sequenceCoordinator.status
 
-    val fleetDigests: StateFlow<Map<String, FleetCardDigest>> = combine(
-        controller.terminals,
-        _terminalPreviews
-    ) { list, previews ->
-        val live = list.filter { it.state == "live" }
-        val liveAddrs = live.mapTo(HashSet(live.size)) { it.address }
-        digestCache.keys.retainAll(liveAddrs)
-        buildMap(live.size) {
-            for (t in live) {
-                val rawPrev = previews[t.address]
-                val key = "${t.turn}|${t.agentStatus.wireName}|${t.agentMessage.orEmpty()}|${rawPrev?.hashCode() ?: 0}"
-                val cached = digestCache[t.address]
-                val digest = if (cached != null && cached.cacheKey == key) {
-                    cached.digest
-                } else {
-                    val headline = StructuredTerminalReader.extractLatestHeadline(rawPrev, t)
-                    val isUrgent = t.agentStatus == AgentStateWord.BLOCKED || t.agentStatus == AgentStateWord.ERROR
-                    val actions = if (isUrgent) {
-                        StructuredTerminalReader.extractQuickActions(rawPrev, t).take(2)
-                    } else {
-                        emptyList()
-                    }
-                    FleetCardDigest(headline = headline, urgentActions = actions).also {
-                        digestCache[t.address] = DigestCacheEntry(key, it)
-                    }
+    val fleetDigests: StateFlow<Map<String, FleetCardDigest>> =
+        combine(
+            controller.terminals,
+            _terminalPreviews,
+        ) { list, previews ->
+            val live = list.filter { it.state == "live" }
+            val liveAddrs = live.mapTo(HashSet(live.size)) { it.address }
+            digestCache.keys.retainAll(liveAddrs)
+            buildMap(live.size) {
+                for (t in live) {
+                    val rawPrev = previews[t.address]
+                    val key = "${t.turn}|${t.agentStatus.wireName}|${t.agentMessage.orEmpty()}|${rawPrev?.hashCode() ?: 0}"
+                    val cached = digestCache[t.address]
+                    val digest =
+                        if (cached != null && cached.cacheKey == key) {
+                            cached.digest
+                        } else {
+                            val headline = StructuredTerminalReader.extractLatestHeadline(rawPrev, t)
+                            val isUrgent = t.agentStatus == AgentStateWord.BLOCKED || t.agentStatus == AgentStateWord.ERROR
+                            val actions =
+                                if (isUrgent) {
+                                    StructuredTerminalReader.extractQuickActions(rawPrev, t).take(2)
+                                } else {
+                                    emptyList()
+                                }
+                            FleetCardDigest(headline = headline, urgentActions = actions).also {
+                                digestCache[t.address] = DigestCacheEntry(key, it)
+                            }
+                        }
+                    put(t.address, digest)
                 }
-                put(t.address, digest)
             }
-        }
-    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+        }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     private val _requestInputFocusSignal = MutableStateFlow(0L)
     val requestInputFocusSignal: StateFlow<Long> = _requestInputFocusSignal.asStateFlow()
@@ -337,21 +402,24 @@ class HerdrMainViewModel(
     private fun publishComposerStates(next: Map<String, TerminalComposerState>) {
         if (next == _composerStatesByAddress.value) return
         _composerStatesByAddress.value = next
-        _draftsByAddress.value = buildMap {
-            for ((addr, state) in next) {
-                if (state.draftText.isNotEmpty()) put(addr, state.draftText)
+        _draftsByAddress.value =
+            buildMap {
+                for ((addr, state) in next) {
+                    if (state.draftText.isNotEmpty()) put(addr, state.draftText)
+                }
             }
-        }
-        _stagedAttachmentsByAddress.value = buildMap {
-            for ((addr, state) in next) {
-                if (state.stagedAttachments.isNotEmpty()) put(addr, state.stagedAttachments)
+        _stagedAttachmentsByAddress.value =
+            buildMap {
+                for ((addr, state) in next) {
+                    if (state.stagedAttachments.isNotEmpty()) put(addr, state.stagedAttachments)
+                }
             }
-        }
-        _queuedPromptsByAddress.value = buildMap {
-            for ((addr, state) in next) {
-                if (state.queuedPrompts.isNotEmpty()) put(addr, state.queuedPrompts)
+        _queuedPromptsByAddress.value =
+            buildMap {
+                for ((addr, state) in next) {
+                    if (state.queuedPrompts.isNotEmpty()) put(addr, state.queuedPrompts)
+                }
             }
-        }
     }
 
     private fun cancelAllQueueDispatchJobs() {
@@ -423,20 +491,21 @@ class HerdrMainViewModel(
                         emptyInventoryPruneJob?.cancel()
                         emptyInventoryPruneJob = null
                         publishComposerStates(
-                            TerminalComposerReducer.pruneToLiveAddresses(_composerStatesByAddress.value, liveAddrs)
+                            TerminalComposerReducer.pruneToLiveAddresses(_composerStatesByAddress.value, liveAddrs),
                         )
                     } else {
                         emptyInventoryPruneJob?.cancel()
-                        emptyInventoryPruneJob = viewModelScope.launch {
-                            delay(50L)
-                            if (controller.connectionState.value is ConnectionState.Connected &&
-                                controller.terminals.value.none { it.state == "live" }
-                            ) {
-                                publishComposerStates(
-                                    TerminalComposerReducer.pruneToLiveAddresses(_composerStatesByAddress.value, emptySet())
-                                )
+                        emptyInventoryPruneJob =
+                            viewModelScope.launch {
+                                delay(50L)
+                                if (controller.connectionState.value is ConnectionState.Connected &&
+                                    controller.terminals.value.none { it.state == "live" }
+                                ) {
+                                    publishComposerStates(
+                                        TerminalComposerReducer.pruneToLiveAddresses(_composerStatesByAddress.value, emptySet()),
+                                    )
+                                }
                             }
-                        }
                     }
                 }
                 if (isConnected) {
@@ -451,43 +520,51 @@ class HerdrMainViewModel(
                 if (_dispatchedReceipts.value.isNotEmpty()) {
                     val byAddr = live.associateBy { it.address }
                     val nowElapsed = android.os.SystemClock.elapsedRealtime()
-                    val filteredReceipts = _dispatchedReceipts.value.filter { (addr, rec) ->
-                        val term = byAddr[addr] ?: return@filter false
-                        term.turn <= rec.sentAtTurn &&
-                            term.agentStatus != AgentStateWord.WORKING &&
-                            (nowElapsed - rec.timestampMs) < 12_000L
-                    }
+                    val filteredReceipts =
+                        _dispatchedReceipts.value.filter { (addr, rec) ->
+                            val term = byAddr[addr] ?: return@filter false
+                            term.turn <= rec.sentAtTurn &&
+                                term.agentStatus != AgentStateWord.WORKING &&
+                                (nowElapsed - rec.timestampMs) < 12_000L
+                        }
                     if (filteredReceipts.size != _dispatchedReceipts.value.size) {
                         _dispatchedReceipts.value = filteredReceipts
                     }
                 }
 
                 val nowMs = System.currentTimeMillis()
-                val targetsToFetch = live.filter { t ->
-                    val needsScreen = t.agentMessage.isNullOrBlank() ||
-                        t.agentStatus == AgentStateWord.BLOCKED ||
-                        t.agentStatus == AgentStateWord.ERROR
-                    if (!needsScreen) return@filter false
+                val targetsToFetch =
+                    live.filter { t ->
+                        val needsScreen =
+                            t.agentMessage.isNullOrBlank() ||
+                                t.agentStatus == AgentStateWord.BLOCKED ||
+                                t.agentStatus == AgentStateWord.ERROR
+                        if (!needsScreen) return@filter false
 
-                    val key = "${t.turn}:${t.agentStatus.wireName}"
-                    val lastMs = previewLastFetchMs[t.address] ?: 0L
-                    val shouldRefreshWorking = t.agentStatus == AgentStateWord.WORKING && (nowMs - lastMs >= 8_000L)
-                    if (previewCacheKeys[t.address] == key && !shouldRefreshWorking) return@filter false
+                        val key = "${t.turn}:${t.agentStatus.wireName}"
+                        val lastMs = previewLastFetchMs[t.address] ?: 0L
+                        val shouldRefreshWorking = t.agentStatus == AgentStateWord.WORKING && (nowMs - lastMs >= 8_000L)
+                        if (previewCacheKeys[t.address] == key && !shouldRefreshWorking) return@filter false
 
-                    previewCacheKeys[t.address] = key
-                    previewLastFetchMs[t.address] = nowMs
-                    true
-                }
-                if (targetsToFetch.isNotEmpty()) {
-                    val fetchedPairs = withContext(Dispatchers.IO) {
-                        targetsToFetch.map { t ->
-                            async {
-                                controller.readTerminalPreview(t.address).getOrNull()
-                                    ?.takeIf { it.isNotBlank() }
-                                    ?.let { t.address to it }
-                            }
-                        }.awaitAll().filterNotNull()
+                        previewCacheKeys[t.address] = key
+                        previewLastFetchMs[t.address] = nowMs
+                        true
                     }
+                if (targetsToFetch.isNotEmpty()) {
+                    val fetchedPairs =
+                        withContext(Dispatchers.IO) {
+                            targetsToFetch
+                                .map { t ->
+                                    async {
+                                        controller
+                                            .readTerminalPreview(t.address)
+                                            .getOrNull()
+                                            ?.takeIf { it.isNotBlank() }
+                                            ?.let { t.address to it }
+                                    }
+                                }.awaitAll()
+                                .filterNotNull()
+                        }
                     if (fetchedPairs.isNotEmpty()) {
                         _terminalPreviews.value = _terminalPreviews.value + fetchedPairs
                     }
@@ -513,48 +590,66 @@ class HerdrMainViewModel(
     fun bindZeroTierTransport(transport: ZeroTierOverlayTransport) {
         ZeroTierOverlayRegistry.transport = transport
         ztStateJob?.cancel()
-        ztStateJob = viewModelScope.launch {
-            transport.state.collect { state ->
-                _zeroTierOverlayState.value = state
+        ztStateJob =
+            viewModelScope.launch {
+                transport.state.collect { state ->
+                    _zeroTierOverlayState.value = state
+                }
             }
-        }
     }
 
-    fun showBanner(message: String) {
-        _toastBanner.value = message
+    fun showBanner(
+        message: String,
+        level: HerdrToastLevel = inferToastLevel(message),
+    ) {
+        postToast(message, level)
+    }
+
+    private fun postToast(
+        text: String,
+        level: HerdrToastLevel = HerdrToastLevel.INFO,
+    ) {
+        _toastBanner.value =
+            HerdrToastMessage(
+                text = text,
+                level = level,
+                id = toastSequence.incrementAndGet(),
+            )
     }
 
     fun initializeFromContext(
         context: Context,
         intent: Intent?,
-        allowDebugIntentOverrides: Boolean = BuildConfig.DEBUG
+        allowDebugIntentOverrides: Boolean = BuildConfig.DEBUG,
     ) {
-        val launchExtras = if (allowDebugIntentOverrides && intent != null) {
-            val explicitAutoConnect = intent.getBooleanExtra("auto_connect", false)
-            if (explicitAutoConnect) {
-                intent.removeExtra("auto_connect")
+        val launchExtras =
+            if (allowDebugIntentOverrides && intent != null) {
+                val explicitAutoConnect = intent.getBooleanExtra("auto_connect", false)
+                if (explicitAutoConnect) {
+                    intent.removeExtra("auto_connect")
+                }
+                LaunchIntentExtras(
+                    host = intent.getStringExtra("host"),
+                    username = intent.getStringExtra("username"),
+                    fingerprint = intent.getStringExtra("fingerprint"),
+                    keyPath = intent.getStringExtra("key_path"),
+                    ztIdentitySecret = intent.getStringExtra("zt_identity_secret"),
+                    useBuiltInZt =
+                        if (intent.hasExtra("use_builtin_zt")) {
+                            intent.getBooleanExtra("use_builtin_zt", false)
+                        } else {
+                            null
+                        },
+                    autoConnect = explicitAutoConnect,
+                )
+            } else {
+                null
             }
-            LaunchIntentExtras(
-                host = intent.getStringExtra("host"),
-                username = intent.getStringExtra("username"),
-                fingerprint = intent.getStringExtra("fingerprint"),
-                keyPath = intent.getStringExtra("key_path"),
-                ztIdentitySecret = intent.getStringExtra("zt_identity_secret"),
-                useBuiltInZt = if (intent.hasExtra("use_builtin_zt")) {
-                    intent.getBooleanExtra("use_builtin_zt", false)
-                } else {
-                    null
-                },
-                autoConnect = explicitAutoConnect
-            )
-        } else {
-            null
-        }
         initializeFromContext(
             context = context,
             launchExtras = launchExtras,
             allowDebugIntentOverrides = allowDebugIntentOverrides,
-            runUpdateCheck = true
+            runUpdateCheck = true,
         )
     }
 
@@ -562,7 +657,7 @@ class HerdrMainViewModel(
         context: Context,
         launchExtras: LaunchIntentExtras?,
         allowDebugIntentOverrides: Boolean = BuildConfig.DEBUG,
-        runUpdateCheck: Boolean = true
+        runUpdateCheck: Boolean = true,
     ) {
         val resolvedContext = context.applicationContext ?: context
         appContext = resolvedContext
@@ -596,15 +691,17 @@ class HerdrMainViewModel(
             val savedZtSecret = store.getZeroTierIdentitySecret()
             val savedZtPlanetPath = sp.getString("zt_custom_planet_path", "")
             if (store.consumeCorruptionNotice()) {
-                _toastBanner.value = "密钥安全存储已重置，请重新导入 SSH 私钥与 ZeroTier 身份凭据"
+                postToast("密钥安全存储已重置，请重新导入 SSH 私钥与 ZeroTier 身份凭据", HerdrToastLevel.WARNING)
             }
             _mobilePtyTargetCols.value = sp.getInt("mobile_pty_target_cols", 68)
             val savedHostClean = savedHost?.trim()?.takeIf { it.isNotBlank() && !it.startsWith("demo://") }
             val explicitUseZt = if (sp.contains("use_builtin_zt")) sp.getBoolean("use_builtin_zt", false) else null
-            val migratedLanHost = sp.getString("default_lan_host", null)?.takeIf { it.isNotBlank() }
-                ?: if (savedHostClean != null && explicitUseZt == false) savedHostClean else "192.168.1.100"
-            val migratedZtHost = sp.getString("default_zt_host", null)?.takeIf { it.isNotBlank() }
-                ?: if (savedHostClean != null && explicitUseZt == true) savedHostClean else "10.147.17.100"
+            val migratedLanHost =
+                sp.getString("default_lan_host", null)?.takeIf { it.isNotBlank() }
+                    ?: if (savedHostClean != null && explicitUseZt == false) savedHostClean else "192.168.1.100"
+            val migratedZtHost =
+                sp.getString("default_zt_host", null)?.takeIf { it.isNotBlank() }
+                    ?: if (savedHostClean != null && explicitUseZt == true) savedHostClean else "10.147.17.100"
             if (!sp.contains("default_lan_host") && savedHostClean != null && explicitUseZt == false) {
                 sp.edit().putString("default_lan_host", migratedLanHost).apply()
             }
@@ -612,27 +709,30 @@ class HerdrMainViewModel(
                 sp.edit().putString("default_zt_host", migratedZtHost).apply()
             }
             val savedTheme = HerdrThemePreset.fromId(sp.getString("theme_preset", null))
-            val savedTriad = HerdrThemeTriad(
-                canvasHex = sp.getString("theme_canvas_hex", "").orEmpty().trim(),
-                accentHex = sp.getString("theme_accent_hex", "").orEmpty().trim(),
-                secondaryHex = sp.getString("theme_secondary_hex", "").orEmpty().trim()
-            )
+            val savedTriad =
+                HerdrThemeTriad(
+                    canvasHex = sp.getString("theme_canvas_hex", "").orEmpty().trim(),
+                    accentHex = sp.getString("theme_accent_hex", "").orEmpty().trim(),
+                    secondaryHex = sp.getString("theme_secondary_hex", "").orEmpty().trim(),
+                )
             HerdrColors.applyPreset(savedTheme, savedTriad)
-            _appSettings.value = HerdrAppSettings(
-                themePreset = savedTheme,
-                themeTriad = savedTriad,
-                defaultLanHost = migratedLanHost,
-                defaultZeroTierHost = migratedZtHost,
-                defaultDesktopFallbackCols = sp.getInt("default_desktop_fallback_cols", 138),
-                defaultAttachMode = if (sp.getString("default_attach_mode", "OBSERVE") == "TAKEOVER") {
-                    AttachMode.TAKEOVER
-                } else {
-                    AttachMode.OBSERVE
-                },
-                autoHideTerminalTopBar = sp.getBoolean("auto_hide_terminal_topbar", true),
-                autoHideObserveKeyStrip = sp.getBoolean("auto_hide_observe_keystrip", true),
-                keepAliveInBackground = sp.getBoolean("keep_alive_in_background", true)
-            )
+            _appSettings.value =
+                HerdrAppSettings(
+                    themePreset = savedTheme,
+                    themeTriad = savedTriad,
+                    defaultLanHost = migratedLanHost,
+                    defaultZeroTierHost = migratedZtHost,
+                    defaultDesktopFallbackCols = sp.getInt("default_desktop_fallback_cols", 138),
+                    defaultAttachMode =
+                        if (sp.getString("default_attach_mode", "OBSERVE") == "TAKEOVER") {
+                            AttachMode.TAKEOVER
+                        } else {
+                            AttachMode.OBSERVE
+                        },
+                    autoHideTerminalTopBar = sp.getBoolean("auto_hide_terminal_topbar", true),
+                    autoHideObserveKeyStrip = sp.getBoolean("auto_hide_observe_keystrip", true),
+                    keepAliveInBackground = sp.getBoolean("keep_alive_in_background", true),
+                )
             ensureKeepAliveMonitor()
             val restoredDims = mutableMapOf<String, Pair<Int, Int>>()
             for ((k, v) in sp.all) {
@@ -650,19 +750,20 @@ class HerdrMainViewModel(
             val resolvedHost = savedHost?.takeIf { it.isNotBlank() } ?: current.host
             val defaultZtHost = _appSettings.value.defaultZeroTierHost
             val savedUseZt = explicitUseZt ?: (resolvedHost == defaultZtHost)
-            current = current.copy(
-                host = resolvedHost,
-                port = savedPort,
-                username = savedUser?.takeIf { it.isNotBlank() } ?: current.username,
-                expectedHostKeyFingerprint = savedFp?.takeIf { it.isNotBlank() } ?: current.expectedHostKeyFingerprint,
-                hcExecutablePath = savedHcPath?.takeIf { it.isNotBlank() } ?: current.hcExecutablePath,
-                privateKeyPem = savedPem.ifBlank { current.privateKeyPem },
-                privateKeyPathHint = savedKeyPath?.takeIf { it.isNotBlank() } ?: current.privateKeyPathHint,
-                useBuiltInZeroTier = savedUseZt,
-                zeroTierNetworkId = savedZtNetId.orEmpty(),
-                zeroTierIdentitySecret = savedZtSecret,
-                zeroTierCustomPlanetPath = savedZtPlanetPath.orEmpty()
-            )
+            current =
+                current.copy(
+                    host = resolvedHost,
+                    port = savedPort,
+                    username = savedUser?.takeIf { it.isNotBlank() } ?: current.username,
+                    expectedHostKeyFingerprint = savedFp?.takeIf { it.isNotBlank() } ?: current.expectedHostKeyFingerprint,
+                    hcExecutablePath = savedHcPath?.takeIf { it.isNotBlank() } ?: current.hcExecutablePath,
+                    privateKeyPem = savedPem.ifBlank { current.privateKeyPem },
+                    privateKeyPathHint = savedKeyPath?.takeIf { it.isNotBlank() } ?: current.privateKeyPathHint,
+                    useBuiltInZeroTier = savedUseZt,
+                    zeroTierNetworkId = savedZtNetId.orEmpty(),
+                    zeroTierIdentitySecret = savedZtSecret,
+                    zeroTierCustomPlanetPath = savedZtPlanetPath.orEmpty(),
+                )
             if (runUpdateCheck) {
                 checkForUpdates(silentIfUpToDate = true)
             }
@@ -671,18 +772,20 @@ class HerdrMainViewModel(
         val privateKeyFile = File(resolvedContext.filesDir, "id_ed25519_herdr_android")
         if (privateKeyFile.isFile && privateKeyFile.canRead()) {
             val loadedPem = runCatching { privateKeyFile.readText().trim() }.getOrNull().orEmpty()
-            current = current.copy(
-                privateKeyPathHint = privateKeyFile.absolutePath,
-                privateKeyPem = current.privateKeyPem.ifBlank { loadedPem }
-            )
+            current =
+                current.copy(
+                    privateKeyPathHint = privateKeyFile.absolutePath,
+                    privateKeyPem = current.privateKeyPem.ifBlank { loadedPem },
+                )
         }
 
         val ztDir = File(resolvedContext.filesDir, "zerotier_node")
         if (current.zeroTierCustomPlanetPath.isBlank()) {
-            val persistedPlanet = listOf(
-                File(ztDir, "planet.custom"),
-                File(ztDir, "roots")
-            ).firstOrNull { it.isFile && it.length() > 0L }
+            val persistedPlanet =
+                listOf(
+                    File(ztDir, "planet.custom"),
+                    File(ztDir, "roots"),
+                ).firstOrNull { it.isFile && it.length() > 0L }
             if (persistedPlanet != null) {
                 current = current.copy(zeroTierCustomPlanetPath = persistedPlanet.absolutePath)
             }
@@ -706,10 +809,11 @@ class HerdrMainViewModel(
             val extraZtSecret = effectiveExtras.ztIdentitySecret?.trim()
             if (!extraHost.isNullOrBlank()) {
                 val defaultZtHost = _appSettings.value.defaultZeroTierHost
-                current = current.copy(
-                    host = extraHost,
-                    useBuiltInZeroTier = effectiveExtras.useBuiltInZt ?: (extraHost == defaultZtHost)
-                )
+                current =
+                    current.copy(
+                        host = extraHost,
+                        useBuiltInZeroTier = effectiveExtras.useBuiltInZt ?: (extraHost == defaultZtHost),
+                    )
             }
             if (!extraUser.isNullOrBlank()) current = current.copy(username = extraUser)
             if (!extraFp.isNullOrBlank()) current = current.copy(expectedHostKeyFingerprint = extraFp)
@@ -718,10 +822,11 @@ class HerdrMainViewModel(
                 val allowedKeyFile = resolveAllowedDebugKeyFile(resolvedContext, extraKeyPath)
                 if (allowedKeyFile != null && allowedKeyFile.isFile && allowedKeyFile.canRead()) {
                     val pem = runCatching { allowedKeyFile.readText().trim() }.getOrNull().orEmpty()
-                    current = current.copy(
-                        privateKeyPathHint = allowedKeyFile.absolutePath,
-                        privateKeyPem = pem.ifBlank { current.privateKeyPem }
-                    )
+                    current =
+                        current.copy(
+                            privateKeyPathHint = allowedKeyFile.absolutePath,
+                            privateKeyPem = pem.ifBlank { current.privateKeyPem },
+                        )
                 }
             }
         }
@@ -736,17 +841,22 @@ class HerdrMainViewModel(
         }
     }
 
-    internal fun resolveAllowedDebugKeyFile(context: Context, rawPath: String): File? {
+    internal fun resolveAllowedDebugKeyFile(
+        context: Context,
+        rawPath: String,
+    ): File? {
         val candidate = runCatching { File(rawPath).canonicalFile }.getOrNull() ?: return null
-        val allowedRoots = listOfNotNull(
-            runCatching { context.filesDir.canonicalFile }.getOrNull(),
-            runCatching { context.getExternalFilesDir(null)?.canonicalFile }.getOrNull()
-        )
+        val allowedRoots =
+            listOfNotNull(
+                runCatching { context.filesDir.canonicalFile }.getOrNull(),
+                runCatching { context.getExternalFilesDir(null)?.canonicalFile }.getOrNull(),
+            )
         val candidatePath = candidate.path
-        val isAllowed = allowedRoots.any { root ->
-            val rootPath = root.path.trimEnd(File.separatorChar) + File.separatorChar
-            candidatePath.startsWith(rootPath)
-        }
+        val isAllowed =
+            allowedRoots.any { root ->
+                val rootPath = root.path.trimEnd(File.separatorChar) + File.separatorChar
+                candidatePath.startsWith(rootPath)
+            }
         return if (isAllowed) candidate else null
     }
 
@@ -822,24 +932,25 @@ class HerdrMainViewModel(
             updateProfile { it.copy(host = updated.defaultZeroTierHost) }
         }
         settingsSaveJob?.cancel()
-        settingsSaveJob = viewModelScope.launch {
-            delay(250)
-            val latest = _appSettings.value
-            prefs?.edit()?.apply {
-                putString("theme_preset", latest.themePreset.id)
-                putString("theme_canvas_hex", latest.themeTriad.canvasHex)
-                putString("theme_accent_hex", latest.themeTriad.accentHex)
-                putString("theme_secondary_hex", latest.themeTriad.secondaryHex)
-                putString("default_lan_host", latest.defaultLanHost)
-                putString("default_zt_host", latest.defaultZeroTierHost)
-                putInt("default_desktop_fallback_cols", latest.defaultDesktopFallbackCols)
-                putString("default_attach_mode", latest.defaultAttachMode.name)
-                putBoolean("auto_hide_terminal_topbar", latest.autoHideTerminalTopBar)
-                putBoolean("auto_hide_observe_keystrip", latest.autoHideObserveKeyStrip)
-                putBoolean("keep_alive_in_background", latest.keepAliveInBackground)
-                apply()
+        settingsSaveJob =
+            viewModelScope.launch {
+                delay(250)
+                val latest = _appSettings.value
+                prefs?.edit()?.apply {
+                    putString("theme_preset", latest.themePreset.id)
+                    putString("theme_canvas_hex", latest.themeTriad.canvasHex)
+                    putString("theme_accent_hex", latest.themeTriad.accentHex)
+                    putString("theme_secondary_hex", latest.themeTriad.secondaryHex)
+                    putString("default_lan_host", latest.defaultLanHost)
+                    putString("default_zt_host", latest.defaultZeroTierHost)
+                    putInt("default_desktop_fallback_cols", latest.defaultDesktopFallbackCols)
+                    putString("default_attach_mode", latest.defaultAttachMode.name)
+                    putBoolean("auto_hide_terminal_topbar", latest.autoHideTerminalTopBar)
+                    putBoolean("auto_hide_observe_keystrip", latest.autoHideObserveKeyStrip)
+                    putBoolean("keep_alive_in_background", latest.keepAliveInBackground)
+                    apply()
+                }
             }
-        }
         if (updated.keepAliveInBackground != previous.keepAliveInBackground) {
             syncKeepAliveNotification()
         }
@@ -859,34 +970,36 @@ class HerdrMainViewModel(
 
     fun applyLanPreset() {
         val lanHost = _appSettings.value.defaultLanHost.ifBlank { "192.168.1.100" }
-        val updated = _profile.value.copy(
-            displayName = "Windows 主力机 (LAN)",
-            host = lanHost,
-            port = _profile.value.port.takeIf { it in 1..65535 } ?: 22,
-            useBuiltInZeroTier = false
-        )
+        val updated =
+            _profile.value.copy(
+                displayName = "Windows 主力机 (LAN)",
+                host = lanHost,
+                port = _profile.value.port.takeIf { it in 1..65535 } ?: 22,
+                useBuiltInZeroTier = false,
+            )
         _profile.value = updated
         saveProfile(updated)
     }
 
     fun applyPreset(isDemoPreview: Boolean) {
         val ztHost = _appSettings.value.defaultZeroTierHost.ifBlank { "10.147.17.100" }
-        val updated = if (isDemoPreview) {
-            _profile.value.copy(
-                displayName = "本机多 Agent 拓扑预览 (t1q ⇄ t1r)",
-                host = "demo://preview",
-                useBuiltInZeroTier = false
-            )
-        } else {
-            _profile.value.copy(
-                displayName = "Windows 主力机 (内置 ZeroTier)",
-                host = ztHost,
-                port = _profile.value.port.takeIf { it in 1..65535 } ?: 22,
-                platform = HostPlatform.WINDOWS,
-                useBuiltInZeroTier = true,
-                zeroTierNetworkId = _profile.value.zeroTierNetworkId
-            )
-        }
+        val updated =
+            if (isDemoPreview) {
+                _profile.value.copy(
+                    displayName = "本机多 Agent 拓扑预览 (t1q ⇄ t1r)",
+                    host = "demo://preview",
+                    useBuiltInZeroTier = false,
+                )
+            } else {
+                _profile.value.copy(
+                    displayName = "Windows 主力机 (内置 ZeroTier)",
+                    host = ztHost,
+                    port = _profile.value.port.takeIf { it in 1..65535 } ?: 22,
+                    platform = HostPlatform.WINDOWS,
+                    useBuiltInZeroTier = true,
+                    zeroTierNetworkId = _profile.value.zeroTierNetworkId,
+                )
+            }
         _profile.value = updated
         saveProfile(updated)
     }
@@ -894,23 +1007,23 @@ class HerdrMainViewModel(
     fun importZeroTierIdentity(secretText: String) {
         val trimmed = secretText.trim()
         if (trimmed.isBlank()) {
-            _toastBanner.value = "identity.secret 内容不能为空"
+            postToast("identity.secret 内容不能为空", HerdrToastLevel.WARNING)
             return
         }
         viewModelScope.launch {
             val transport = ZeroTierOverlayRegistry.transport
             if (transport == null) {
                 updateProfile { it.copy(zeroTierIdentitySecret = trimmed) }
-                _toastBanner.value = "已保存 Identity Secret，将在启动内置 ZeroTier 时生效"
+                postToast("已保存 Identity Secret，将在启动内置 ZeroTier 时生效", HerdrToastLevel.SUCCESS)
                 return@launch
             }
-            transport.importIdentitySecret(trimmed)
+            transport
+                .importIdentitySecret(trimmed)
                 .onSuccess { nodeId ->
                     updateProfile { it.copy(zeroTierIdentitySecret = trimmed) }
-                    _toastBanner.value = "已导入 ZeroTier 节点身份：$nodeId"
-                }
-                .onFailure { err ->
-                    _toastBanner.value = "导入 Identity 失败：${err.message}"
+                    postToast("已导入 ZeroTier 节点身份：$nodeId", HerdrToastLevel.SUCCESS)
+                }.onFailure { err ->
+                    postToast("导入 Identity 失败：${err.message}", HerdrToastLevel.ERROR)
                 }
         }
     }
@@ -923,34 +1036,37 @@ class HerdrMainViewModel(
                 if (saved.isNotBlank()) {
                     onExported(saved)
                 } else {
-                    _toastBanner.value = "请先启动一次内置 ZeroTier 节点以生成身份"
+                    postToast("请先启动一次内置 ZeroTier 节点以生成身份", HerdrToastLevel.WARNING)
                 }
                 return@launch
             }
-            transport.exportIdentitySecret()
+            transport
+                .exportIdentitySecret()
                 .onSuccess { secret ->
                     onExported(secret)
-                    _toastBanner.value = "已导出当前节点 identity.secret"
-                }
-                .onFailure { err ->
-                    _toastBanner.value = "导出 Identity 失败：${err.message}"
+                    postToast("已导出当前节点 identity.secret", HerdrToastLevel.SUCCESS)
+                }.onFailure { err ->
+                    postToast("导出 Identity 失败：${err.message}", HerdrToastLevel.ERROR)
                 }
         }
     }
 
-    fun importCustomPlanet(bytes: ByteArray, fileName: String) {
+    fun importCustomPlanet(
+        bytes: ByteArray,
+        fileName: String,
+    ) {
         viewModelScope.launch {
             val transport = ZeroTierOverlayRegistry.transport
             if (transport == null) {
-                _toastBanner.value = "ZeroTier 引擎尚未初始化"
+                postToast("ZeroTier 引擎尚未初始化", HerdrToastLevel.WARNING)
                 return@launch
             }
-            transport.importCustomPlanet(bytes, fileName)
+            transport
+                .importCustomPlanet(bytes, fileName)
                 .onSuccess {
-                    _toastBanner.value = "已切换为自定义 Planet：$fileName (${bytes.size} B)"
-                }
-                .onFailure { err ->
-                    _toastBanner.value = "导入 Planet 失败：${err.message}"
+                    postToast("已切换为自定义 Planet：$fileName (${bytes.size} B)", HerdrToastLevel.SUCCESS)
+                }.onFailure { err ->
+                    postToast("导入 Planet 失败：${err.message}", HerdrToastLevel.ERROR)
                 }
         }
     }
@@ -958,13 +1074,13 @@ class HerdrMainViewModel(
     fun resetBuiltInPlanet() {
         viewModelScope.launch {
             val transport = ZeroTierOverlayRegistry.transport ?: return@launch
-            transport.resetToBuiltInPlanet()
+            transport
+                .resetToBuiltInPlanet()
                 .onSuccess {
                     updateProfile { it.copy(zeroTierCustomPlanetPath = "") }
-                    _toastBanner.value = "已恢复内置/默认 Planet"
-                }
-                .onFailure { err ->
-                    _toastBanner.value = "恢复内置 Planet 失败：${err.message}"
+                    postToast("已恢复内置/默认 Planet", HerdrToastLevel.SUCCESS)
+                }.onFailure { err ->
+                    postToast("恢复内置 Planet 失败：${err.message}", HerdrToastLevel.ERROR)
                 }
         }
     }
@@ -976,52 +1092,58 @@ class HerdrMainViewModel(
             return
         }
         updateJob?.cancel()
-        updateJob = viewModelScope.launch {
-            _appUpdateState.value = _appUpdateState.value.copy(
-                status = UpdateStatus.CHECKING,
-                statusMessage = "正在查询 GitHub Release 最新版本..."
-            )
-            AppUpdateManager.fetchLatestRelease()
-                .onSuccess { release ->
-                    val currentVer = _appUpdateState.value.currentVersion
-                    if (release == null) {
-                        _appUpdateState.value = _appUpdateState.value.copy(
-                            status = UpdateStatus.UP_TO_DATE,
-                            latestRelease = null,
-                            statusMessage = "已是最新版本 (v$currentVer · 仓库暂无已发布 Release)"
-                        )
-                        if (!silentIfUpToDate) {
-                            _toastBanner.value = "当前已是最新版本 v$currentVer"
-                        }
-                    } else if (AppUpdateManager.isNewerVersion(release.versionName, currentVer)) {
-                        _appUpdateState.value = _appUpdateState.value.copy(
-                            status = UpdateStatus.AVAILABLE,
-                            latestRelease = release,
-                            downloadProgressPercent = 0,
-                            statusMessage = "发现新版本 ${release.tagName} (${release.releaseTitle})"
-                        )
-                        _toastBanner.value = "发现新版本 ${release.tagName}，可点击一键更新（保留全部现有配置）"
-                    } else {
-                        _appUpdateState.value = _appUpdateState.value.copy(
-                            status = UpdateStatus.UP_TO_DATE,
-                            latestRelease = release,
-                            statusMessage = "当前已是最新版本 v$currentVer (远端最新 ${release.tagName})"
-                        )
-                        if (!silentIfUpToDate) {
-                            _toastBanner.value = "当前已是最新版本 v$currentVer"
-                        }
-                    }
-                }
-                .onFailure { err ->
-                    _appUpdateState.value = _appUpdateState.value.copy(
-                        status = UpdateStatus.ERROR,
-                        statusMessage = "检查更新失败：${err.message ?: "网络异常"}"
+        updateJob =
+            viewModelScope.launch {
+                _appUpdateState.value =
+                    _appUpdateState.value.copy(
+                        status = UpdateStatus.CHECKING,
+                        statusMessage = "正在查询 GitHub Release 最新版本...",
                     )
-                    if (!silentIfUpToDate) {
-                        _toastBanner.value = "检查更新失败：${err.message}"
+                AppUpdateManager
+                    .fetchLatestRelease()
+                    .onSuccess { release ->
+                        val currentVer = _appUpdateState.value.currentVersion
+                        if (release == null) {
+                            _appUpdateState.value =
+                                _appUpdateState.value.copy(
+                                    status = UpdateStatus.UP_TO_DATE,
+                                    latestRelease = null,
+                                    statusMessage = "已是最新版本 (v$currentVer · 仓库暂无已发布 Release)",
+                                )
+                            if (!silentIfUpToDate) {
+                                postToast("当前已是最新版本 v$currentVer", HerdrToastLevel.SUCCESS)
+                            }
+                        } else if (AppUpdateManager.isNewerVersion(release.versionName, currentVer)) {
+                            _appUpdateState.value =
+                                _appUpdateState.value.copy(
+                                    status = UpdateStatus.AVAILABLE,
+                                    latestRelease = release,
+                                    downloadProgressPercent = 0,
+                                    statusMessage = "发现新版本 ${release.tagName} (${release.releaseTitle})",
+                                )
+                            postToast("发现新版本 ${release.tagName}，可点击一键更新（保留全部现有配置）", HerdrToastLevel.INFO)
+                        } else {
+                            _appUpdateState.value =
+                                _appUpdateState.value.copy(
+                                    status = UpdateStatus.UP_TO_DATE,
+                                    latestRelease = release,
+                                    statusMessage = "当前已是最新版本 v$currentVer (远端最新 ${release.tagName})",
+                                )
+                            if (!silentIfUpToDate) {
+                                postToast("当前已是最新版本 v$currentVer", HerdrToastLevel.SUCCESS)
+                            }
+                        }
+                    }.onFailure { err ->
+                        _appUpdateState.value =
+                            _appUpdateState.value.copy(
+                                status = UpdateStatus.ERROR,
+                                statusMessage = "检查更新失败：${err.message ?: "网络异常"}",
+                            )
+                        if (!silentIfUpToDate) {
+                            postToast("检查更新失败：${err.message}", HerdrToastLevel.ERROR)
+                        }
                     }
-                }
-        }
+            }
     }
 
     fun downloadAndInstallUpdate(context: Context) {
@@ -1037,49 +1159,58 @@ class HerdrMainViewModel(
         }
         val release = currentState.latestRelease
         if (release == null || release.apkDownloadUrl.isBlank()) {
-            _toastBanner.value = "该版本 Release 未包含 APK 安装包"
+            postToast("该版本 Release 未包含 APK 安装包", HerdrToastLevel.WARNING)
             return
         }
         updateJob?.cancel()
-        updateJob = viewModelScope.launch {
-            _appUpdateState.value = currentState.copy(
-                status = UpdateStatus.DOWNLOADING,
-                downloadProgressPercent = 0,
-                statusMessage = "正在从 GitHub Release 下载 ${release.apkAssetName} (0%)..."
-            )
-            AppUpdateManager.downloadReleaseApk(context, release) { pct ->
-                _appUpdateState.value = _appUpdateState.value.copy(
-                    status = UpdateStatus.DOWNLOADING,
-                    downloadProgressPercent = pct,
-                    statusMessage = "正在下载 ${release.tagName} 更新包 ($pct%)..."
-                )
-            }.onSuccess { apkFile ->
-                _appUpdateState.value = _appUpdateState.value.copy(
-                    status = UpdateStatus.READY_TO_INSTALL,
-                    downloadProgressPercent = 100,
-                    downloadedFilePath = apkFile.absolutePath,
-                    statusMessage = "已下载 ${release.tagName} (${apkFile.length() / 1024} KB) · 覆盖升级不会修改任何已有配置"
-                )
-                triggerApkInstall(context, apkFile)
-            }.onFailure { err ->
-                _appUpdateState.value = _appUpdateState.value.copy(
-                    status = UpdateStatus.ERROR,
-                    statusMessage = "下载更新包失败：${err.message}"
-                )
-                _toastBanner.value = "下载更新失败：${err.message}"
+        updateJob =
+            viewModelScope.launch {
+                _appUpdateState.value =
+                    currentState.copy(
+                        status = UpdateStatus.DOWNLOADING,
+                        downloadProgressPercent = 0,
+                        statusMessage = "正在从 GitHub Release 下载 ${release.apkAssetName} (0%)...",
+                    )
+                AppUpdateManager
+                    .downloadReleaseApk(context, release) { pct ->
+                        _appUpdateState.value =
+                            _appUpdateState.value.copy(
+                                status = UpdateStatus.DOWNLOADING,
+                                downloadProgressPercent = pct,
+                                statusMessage = "正在下载 ${release.tagName} 更新包 ($pct%)...",
+                            )
+                    }.onSuccess { apkFile ->
+                        _appUpdateState.value =
+                            _appUpdateState.value.copy(
+                                status = UpdateStatus.READY_TO_INSTALL,
+                                downloadProgressPercent = 100,
+                                downloadedFilePath = apkFile.absolutePath,
+                                statusMessage = "已下载 ${release.tagName} (${apkFile.length() / 1024} KB) · 覆盖升级不会修改任何已有配置",
+                            )
+                        triggerApkInstall(context, apkFile)
+                    }.onFailure { err ->
+                        _appUpdateState.value =
+                            _appUpdateState.value.copy(
+                                status = UpdateStatus.ERROR,
+                                statusMessage = "下载更新包失败：${err.message}",
+                            )
+                        postToast("下载更新失败：${err.message}", HerdrToastLevel.ERROR)
+                    }
             }
-        }
     }
 
-    private fun triggerApkInstall(context: Context, apkFile: File) {
-        AppUpdateManager.installDownloadedApk(context, apkFile)
+    private fun triggerApkInstall(
+        context: Context,
+        apkFile: File,
+    ) {
+        AppUpdateManager
+            .installDownloadedApk(context, apkFile)
             .onSuccess { launchedInstaller ->
                 if (!launchedInstaller) {
-                    _toastBanner.value = "请先开启「允许安装未知应用」权限，返回后再次点击「安装更新」"
+                    postToast("请先开启「允许安装未知应用」权限，返回后再次点击「安装更新」", HerdrToastLevel.WARNING)
                 }
-            }
-            .onFailure { err ->
-                _toastBanner.value = "拉起系统安装器失败：${err.message}"
+            }.onFailure { err ->
+                postToast("拉起系统安装器失败：${err.message}", HerdrToastLevel.ERROR)
             }
     }
 
@@ -1091,17 +1222,17 @@ class HerdrMainViewModel(
         _toastBanner.value = null
     }
 
-    private fun isUnrecoverableErrorKind(kind: String): Boolean {
-        return kind in setOf(
-            "host_key_untrusted",
-            "host_key_changed",
-            "private_key_unavailable",
-            "invalid_profile",
-            "windows_session_permission",
-            "hc_missing",
-            "hc_not_running"
-        )
-    }
+    private fun isUnrecoverableErrorKind(kind: String): Boolean =
+        kind in
+            setOf(
+                "host_key_untrusted",
+                "host_key_changed",
+                "private_key_unavailable",
+                "invalid_profile",
+                "windows_session_permission",
+                "hc_missing",
+                "hc_not_running",
+            )
 
     private fun syncKeepAliveNotification() {
         val ctx = appContext ?: return
@@ -1111,10 +1242,11 @@ class HerdrMainViewModel(
         val termCount = controller.terminals.value.count { it.state == "live" }
         val host = (state as? ConnectionState.Connected)?.profile?.host ?: _profile.value.host
 
-        val shouldRunService = keepAliveEnabled && (
-            state is ConnectionState.Connected ||
-                state is ConnectionState.Connecting ||
-                HerdrKeepAliveCoordinator.isReconnectingInBackground
+        val shouldRunService =
+            keepAliveEnabled && (
+                state is ConnectionState.Connected ||
+                    state is ConnectionState.Connecting ||
+                    HerdrKeepAliveCoordinator.isReconnectingInBackground
             )
 
         if (!shouldRunService) {
@@ -1122,231 +1254,249 @@ class HerdrMainViewModel(
             return
         }
 
-        val (title, subtitle) = when (state) {
-            is ConnectionState.Connected -> {
-                val live = controller.terminals.value.filter { it.state == "live" }
-                val blockedList = live.filter {
-                    it.agentStatus == AgentStateWord.BLOCKED || it.agentStatus == AgentStateWord.ERROR
+        val (title, subtitle) =
+            when (state) {
+                is ConnectionState.Connected -> {
+                    val live = controller.terminals.value.filter { it.state == "live" }
+                    val blockedList =
+                        live.filter {
+                            it.agentStatus == AgentStateWord.BLOCKED || it.agentStatus == AgentStateWord.ERROR
+                        }
+                    val ackMap = _acknowledgedDoneTurns.value
+                    val unackedDoneCount =
+                        live.count {
+                            it.agentStatus == AgentStateWord.DONE && (ackMap[it.address] ?: -1) < it.turn
+                        }
+                    val workingCount = live.count { it.agentStatus == AgentStateWord.WORKING }
+                    val topHeadline =
+                        when {
+                            blockedList.isNotEmpty() -> {
+                                val names = blockedList.take(2).joinToString("、") { it.name ?: it.address }
+                                "${blockedList.size} 个等你拍板 ($names)"
+                            }
+                            unackedDoneCount > 0 -> "$unackedDoneCount 个刚完成待派活 · $workingCount 个运行中"
+                            workingCount > 0 -> "Herdr 牧群运行中 · $workingCount 个 Agent 正在工作"
+                            else -> "Herdr 牧群在线 · 共 $termCount 个终端待命"
+                        }
+                    val subText =
+                        buildString {
+                            append("$host · 共 $termCount 个节点")
+                            if (activeTerm != null) {
+                                append(" · 当前在看 ${activeTerm.address}")
+                            }
+                        }
+                    topHeadline to subText
                 }
-                val ackMap = _acknowledgedDoneTurns.value
-                val unackedDoneCount = live.count {
-                    it.agentStatus == AgentStateWord.DONE && (ackMap[it.address] ?: -1) < it.turn
+                is ConnectionState.Connecting -> {
+                    "Herdr 正在同步远端会话 · $host" to "正在执行：${state.activeStage.title}"
                 }
-                val workingCount = live.count { it.agentStatus == AgentStateWord.WORKING }
-                val topHeadline = when {
-                    blockedList.isNotEmpty() -> {
-                        val names = blockedList.take(2).joinToString("、") { it.name ?: it.address }
-                        "⚠️ ${blockedList.size} 个等你拍板 ($names)"
+                is ConnectionState.Failed -> {
+                    if (HerdrKeepAliveCoordinator.isReconnectingInBackground) {
+                        "Herdr 后台自动重连中 · $host" to "检测到连接中断，正在后台静默恢复会话..."
+                    } else {
+                        "Herdr 连接受阻 · $host" to state.message
                     }
-                    unackedDoneCount > 0 -> "✓ ${unackedDoneCount} 个刚完成待派活 · ${workingCount} 个运行中"
-                    workingCount > 0 -> "Herdr 牧群运行中 · ${workingCount} 个 Agent 正在工作"
-                    else -> "Herdr 牧群在线 · 共 ${termCount} 个终端待命"
                 }
-                val subText = buildString {
-                    append("$host · 共 ${termCount} 个节点")
-                    if (activeTerm != null) {
-                        append(" · 当前在看 ${activeTerm.address}")
-                    }
-                }
-                topHeadline to subText
-            }
-            is ConnectionState.Connecting -> {
-                "Herdr 正在同步远端会话 · $host" to "正在执行：${state.activeStage.title}"
-            }
-            is ConnectionState.Failed -> {
-                if (HerdrKeepAliveCoordinator.isReconnectingInBackground) {
-                    "Herdr 后台自动重连中 · $host" to "检测到连接中断，正在后台静默恢复会话..."
-                } else {
-                    "Herdr 连接受阻 · $host" to state.message
+                ConnectionState.Disconnected -> {
+                    "Herdr 后台连接待命 · $host" to "准备恢复远端连接..."
                 }
             }
-            ConnectionState.Disconnected -> {
-                "Herdr 后台连接待命 · $host" to "准备恢复远端连接..."
-            }
-        }
         HerdrKeepAliveCoordinator.updateStatus(ctx, active = true, title = title, subtitle = subtitle)
     }
 
     private fun ensureKeepAliveMonitor() {
         if (keepAliveWatchJob?.isActive == true) return
-        keepAliveWatchJob = HerdrKeepAliveCoordinator.processScope.launch {
-            var wasConnectedBefore = controller.connectionState.value is ConnectionState.Connected
-            controller.connectionState.collect { state ->
-                syncKeepAliveNotification()
-                when (state) {
-                    is ConnectionState.Connected -> {
-                        wasConnectedBefore = true
-                        HerdrKeepAliveCoordinator.isReconnectingInBackground = false
-                        // If there was an active terminal before a brief drop, restore it automatically
-                        val targetSummary = _activeTerminalSummary.value
-                        val currentSession = _activeSession.value
-                        if (targetSummary != null && (currentSession == null || !currentSession.isAttached.value)) {
-                            reattachSavedTerminalSilently(targetSummary, lastDesiredAttachMode)
+        keepAliveWatchJob =
+            HerdrKeepAliveCoordinator.processScope.launch {
+                var wasConnectedBefore = controller.connectionState.value is ConnectionState.Connected
+                controller.connectionState.collect { state ->
+                    syncKeepAliveNotification()
+                    when (state) {
+                        is ConnectionState.Connected -> {
+                            wasConnectedBefore = true
+                            HerdrKeepAliveCoordinator.isReconnectingInBackground = false
+                            // If there was an active terminal before a brief drop, restore it automatically
+                            val targetSummary = _activeTerminalSummary.value
+                            val currentSession = _activeSession.value
+                            if (targetSummary != null && (currentSession == null || !currentSession.isAttached.value)) {
+                                reattachSavedTerminalSilently(targetSummary, lastDesiredAttachMode)
+                            }
                         }
-                    }
-                    is ConnectionState.Failed -> {
-                        val shouldAutoReconnect =
-                            HerdrKeepAliveCoordinator.userWantsConnectionAlive &&
-                                _appSettings.value.keepAliveInBackground &&
-                                wasConnectedBefore &&
-                                connectJob?.isActive != true &&
-                                !isUnrecoverableErrorKind(state.errorKind)
-                        if (shouldAutoReconnect) {
-                            triggerBackgroundAutoReconnect()
+                        is ConnectionState.Failed -> {
+                            val shouldAutoReconnect =
+                                HerdrKeepAliveCoordinator.userWantsConnectionAlive &&
+                                    _appSettings.value.keepAliveInBackground &&
+                                    wasConnectedBefore &&
+                                    connectJob?.isActive != true &&
+                                    !isUnrecoverableErrorKind(state.errorKind)
+                            if (shouldAutoReconnect) {
+                                triggerBackgroundAutoReconnect()
+                            }
                         }
-                    }
-                    ConnectionState.Disconnected -> {
-                        if (!HerdrKeepAliveCoordinator.isReconnectingInBackground) {
-                            wasConnectedBefore = false
+                        ConnectionState.Disconnected -> {
+                            if (!HerdrKeepAliveCoordinator.isReconnectingInBackground) {
+                                wasConnectedBefore = false
+                            }
                         }
+                        is ConnectionState.Connecting -> Unit
                     }
-                    is ConnectionState.Connecting -> Unit
                 }
             }
-        }
     }
 
     private fun triggerBackgroundAutoReconnect() {
         if (autoReconnectJob?.isActive == true) return
-        autoReconnectJob = HerdrKeepAliveCoordinator.processScope.launch {
-            HerdrKeepAliveCoordinator.isReconnectingInBackground = true
-            syncKeepAliveNotification()
-            val delaysMs = listOf(600L, 1500L, 3000L, 6000L, 12000L, 25000L)
-            val maxAttempts = 12
-            var attemptIndex = 0
-            val primaryProfile = _profile.value
-            val ztHost = _appSettings.value.defaultZeroTierHost.ifBlank { "10.147.17.100" }
-            val lanHost = _appSettings.value.defaultLanHost.ifBlank { "192.168.1.100" }
-            val alternateProfile = if (primaryProfile.host.startsWith("demo://")) {
-                null
-            } else if (primaryProfile.useBuiltInZeroTier) {
-                if (lanHost.isNotBlank() && lanHost != primaryProfile.host && !lanHost.startsWith("demo://")) {
-                    primaryProfile.copy(
-                        displayName = "Windows 主力机 (LAN)",
-                        host = lanHost,
-                        useBuiltInZeroTier = false
-                    )
-                } else {
-                    null
-                }
-            } else {
-                if (primaryProfile.zeroTierNetworkId.length == 16 && ztHost.isNotBlank()) {
-                    primaryProfile.copy(
-                        displayName = "Windows 主力机 (ZeroTier)",
-                        host = ztHost,
-                        useBuiltInZeroTier = true
-                    )
-                } else {
-                    null
-                }
-            }
-            while (isActive &&
-                attemptIndex < maxAttempts &&
-                HerdrKeepAliveCoordinator.userWantsConnectionAlive &&
-                _appSettings.value.keepAliveInBackground &&
-                controller.connectionState.value !is ConnectionState.Connected
-            ) {
-                val waitMs = delaysMs[minOf(attemptIndex, delaysMs.lastIndex)]
-                delay(waitMs)
-                if (!HerdrKeepAliveCoordinator.userWantsConnectionAlive || !_appSettings.value.keepAliveInBackground) {
-                    break
-                }
-                if (controller.connectionState.value is ConnectionState.Connected ||
-                    controller.connectionState.value is ConnectionState.Connecting
-                ) {
-                    break
-                }
-                val candidate = if (alternateProfile != null && attemptIndex % 2 == 1) {
-                    alternateProfile
-                } else {
-                    primaryProfile
-                }
-                val result = controller.connect(candidate)
-                if (result.isSuccess) {
-                    HerdrKeepAliveCoordinator.isReconnectingInBackground = false
-                    if (candidate != _profile.value) {
-                        _profile.value = candidate
-                        saveProfile(candidate)
-                        _toastBanner.value = if (candidate.useBuiltInZeroTier) {
-                            "后台保活已切换至 ZeroTier 并恢复连接"
+        autoReconnectJob =
+            HerdrKeepAliveCoordinator.processScope.launch {
+                HerdrKeepAliveCoordinator.isReconnectingInBackground = true
+                syncKeepAliveNotification()
+                val delaysMs = listOf(600L, 1500L, 3000L, 6000L, 12000L, 25000L)
+                val maxAttempts = 12
+                var attemptIndex = 0
+                val primaryProfile = _profile.value
+                val ztHost = _appSettings.value.defaultZeroTierHost.ifBlank { "10.147.17.100" }
+                val lanHost = _appSettings.value.defaultLanHost.ifBlank { "192.168.1.100" }
+                val alternateProfile =
+                    if (primaryProfile.host.startsWith("demo://")) {
+                        null
+                    } else if (primaryProfile.useBuiltInZeroTier) {
+                        if (lanHost.isNotBlank() && lanHost != primaryProfile.host && !lanHost.startsWith("demo://")) {
+                            primaryProfile.copy(
+                                displayName = "Windows 主力机 (LAN)",
+                                host = lanHost,
+                                useBuiltInZeroTier = false,
+                            )
                         } else {
-                            "后台保活已切换至 LAN 直连并恢复连接"
+                            null
                         }
                     } else {
-                        _toastBanner.value = "后台保活已自动恢复远端连接"
+                        if (primaryProfile.zeroTierNetworkId.length == 16 && ztHost.isNotBlank()) {
+                            primaryProfile.copy(
+                                displayName = "Windows 主力机 (ZeroTier)",
+                                host = ztHost,
+                                useBuiltInZeroTier = true,
+                            )
+                        } else {
+                            null
+                        }
                     }
-                    val savedSummary = _activeTerminalSummary.value
-                    if (savedSummary != null) {
-                        reattachSavedTerminalSilently(savedSummary, lastDesiredAttachMode)
+                while (isActive &&
+                    attemptIndex < maxAttempts &&
+                    HerdrKeepAliveCoordinator.userWantsConnectionAlive &&
+                    _appSettings.value.keepAliveInBackground &&
+                    controller.connectionState.value !is ConnectionState.Connected
+                ) {
+                    val waitMs = delaysMs[minOf(attemptIndex, delaysMs.lastIndex)]
+                    delay(waitMs)
+                    if (!HerdrKeepAliveCoordinator.userWantsConnectionAlive || !_appSettings.value.keepAliveInBackground) {
+                        break
                     }
-                    break
-                } else {
-                    val currentState = controller.connectionState.value
-                    if (currentState is ConnectionState.Failed &&
-                        isUnrecoverableErrorKind(currentState.errorKind) &&
-                        alternateProfile == null
+                    if (controller.connectionState.value is ConnectionState.Connected ||
+                        controller.connectionState.value is ConnectionState.Connecting
                     ) {
                         break
                     }
+                    val candidate =
+                        if (alternateProfile != null && attemptIndex % 2 == 1) {
+                            alternateProfile
+                        } else {
+                            primaryProfile
+                        }
+                    val result = controller.connect(candidate)
+                    if (result.isSuccess) {
+                        HerdrKeepAliveCoordinator.isReconnectingInBackground = false
+                        if (candidate != _profile.value) {
+                            _profile.value = candidate
+                            saveProfile(candidate)
+                            postToast(
+                                if (candidate.useBuiltInZeroTier) {
+                                    "后台保活已切换至 ZeroTier 并恢复连接"
+                                } else {
+                                    "后台保活已切换至 LAN 直连并恢复连接"
+                                },
+                                HerdrToastLevel.SUCCESS,
+                            )
+                        } else {
+                            postToast("后台保活已自动恢复远端连接", HerdrToastLevel.SUCCESS)
+                        }
+                        val savedSummary = _activeTerminalSummary.value
+                        if (savedSummary != null) {
+                            reattachSavedTerminalSilently(savedSummary, lastDesiredAttachMode)
+                        }
+                        break
+                    } else {
+                        val currentState = controller.connectionState.value
+                        if (currentState is ConnectionState.Failed &&
+                            isUnrecoverableErrorKind(currentState.errorKind) &&
+                            alternateProfile == null
+                        ) {
+                            break
+                        }
+                    }
+                    attemptIndex++
                 }
-                attemptIndex++
+                HerdrKeepAliveCoordinator.isReconnectingInBackground = false
+                syncKeepAliveNotification()
             }
-            HerdrKeepAliveCoordinator.isReconnectingInBackground = false
-            syncKeepAliveNotification()
-        }
     }
 
-    private fun reattachSavedTerminalSilently(summary: TerminalSummary, mode: AttachMode) {
+    private fun reattachSavedTerminalSilently(
+        summary: TerminalSummary,
+        mode: AttachMode,
+    ) {
         val token = attachGeneration.incrementAndGet()
         sessionWatchJob?.cancel()
         sessionWatchJob = null
         sessionJob?.cancel()
         val previousSession = _activeSession.value
         _activeSession.value = null
-        sessionJob = HerdrKeepAliveCoordinator.processScope.launch {
-            runCatching { previousSession?.detach() }
-            if (attachGeneration.get() != token || !isActive) return@launch
-            val refreshedSummary = controller.terminals.value.find { it.address == summary.address } ?: summary
-            _activeTerminalSummary.value = refreshedSummary
-            controller.openTerminalSession(refreshedSummary.address, mode)
-                .onSuccess { session ->
-                    if (attachGeneration.get() != token || !isActive) {
-                        runCatching { session.detach() }
-                        return@onSuccess
+        sessionJob =
+            HerdrKeepAliveCoordinator.processScope.launch {
+                runCatching { previousSession?.detach() }
+                if (attachGeneration.get() != token || !isActive) return@launch
+                val refreshedSummary = controller.terminals.value.find { it.address == summary.address } ?: summary
+                _activeTerminalSummary.value = refreshedSummary
+                controller
+                    .openTerminalSession(refreshedSummary.address, mode)
+                    .onSuccess { session ->
+                        if (attachGeneration.get() != token || !isActive) {
+                            runCatching { session.detach() }
+                            return@onSuccess
+                        }
+                        _activeSession.value = session
+                        watchSessionAttachment(session, refreshedSummary, token)
+                        syncKeepAliveNotification()
                     }
-                    _activeSession.value = session
-                    watchSessionAttachment(session, refreshedSummary, token)
-                    syncKeepAliveNotification()
-                }
-        }
+            }
     }
 
     private fun watchSessionAttachment(
         session: TerminalSession,
         summary: TerminalSummary,
-        expectedToken: Long
+        expectedToken: Long,
     ) {
         sessionWatchJob?.cancel()
-        sessionWatchJob = HerdrKeepAliveCoordinator.processScope.launch {
-            session.isAttached.collect { attached ->
-                if (!attached &&
-                    attachGeneration.get() == expectedToken &&
-                    _activeSession.value === session &&
-                    HerdrKeepAliveCoordinator.userWantsConnectionAlive &&
-                    _appSettings.value.keepAliveInBackground &&
-                    controller.connectionState.value is ConnectionState.Connected
-                ) {
-                    delay(600)
-                    if (attachGeneration.get() == expectedToken &&
+        sessionWatchJob =
+            HerdrKeepAliveCoordinator.processScope.launch {
+                session.isAttached.collect { attached ->
+                    if (!attached &&
+                        attachGeneration.get() == expectedToken &&
                         _activeSession.value === session &&
                         HerdrKeepAliveCoordinator.userWantsConnectionAlive &&
+                        _appSettings.value.keepAliveInBackground &&
                         controller.connectionState.value is ConnectionState.Connected
                     ) {
-                        reattachSavedTerminalSilently(summary, session.mode.value)
+                        delay(600)
+                        if (attachGeneration.get() == expectedToken &&
+                            _activeSession.value === session &&
+                            HerdrKeepAliveCoordinator.userWantsConnectionAlive &&
+                            controller.connectionState.value is ConnectionState.Connected
+                        ) {
+                            reattachSavedTerminalSilently(summary, session.mode.value)
+                        }
                     }
                 }
             }
-        }
     }
 
     fun connectNow() {
@@ -1356,43 +1506,46 @@ class HerdrMainViewModel(
         HerdrKeepAliveCoordinator.isReconnectingInBackground = false
         ensureKeepAliveMonitor()
         syncKeepAliveNotification()
-        connectJob = HerdrKeepAliveCoordinator.processScope.launch {
-            val initialProfile = _profile.value
-            val result = controller.connect(initialProfile)
-            if (result.isSuccess) {
-                syncKeepAliveNotification()
-                return@launch
-            }
-            val failedState = controller.connectionState.value
-            // Automatic LAN -> ZeroTier failover if LAN is unreachable and ZeroTier is configured
-            val canFailoverToZt = !initialProfile.useBuiltInZeroTier &&
-                !initialProfile.host.startsWith("demo://") &&
-                initialProfile.zeroTierNetworkId.length == 16 &&
-                failedState is ConnectionState.Failed &&
-                !isUnrecoverableErrorKind(failedState.errorKind)
-            if (canFailoverToZt) {
-                val ztHost = _appSettings.value.defaultZeroTierHost.ifBlank { "10.147.17.100" }
-                val ztProfile = initialProfile.copy(
-                    displayName = "Windows 主力机 (ZeroTier 自动切换)",
-                    host = ztHost,
-                    useBuiltInZeroTier = true
-                )
-                _toastBanner.value = "局域网未响应，已自动切换至内置 ZeroTier 尝试连接..."
-                val ztResult = controller.connect(ztProfile)
-                if (ztResult.isSuccess) {
-                    _profile.value = ztProfile
-                    saveProfile(ztProfile)
+        connectJob =
+            HerdrKeepAliveCoordinator.processScope.launch {
+                val initialProfile = _profile.value
+                val result = controller.connect(initialProfile)
+                if (result.isSuccess) {
                     syncKeepAliveNotification()
-                    _toastBanner.value = "已通过 ZeroTier 自动连入远端牧群"
                     return@launch
                 }
+                val failedState = controller.connectionState.value
+                // Automatic LAN -> ZeroTier failover if LAN is unreachable and ZeroTier is configured
+                val canFailoverToZt =
+                    !initialProfile.useBuiltInZeroTier &&
+                        !initialProfile.host.startsWith("demo://") &&
+                        initialProfile.zeroTierNetworkId.length == 16 &&
+                        failedState is ConnectionState.Failed &&
+                        !isUnrecoverableErrorKind(failedState.errorKind)
+                if (canFailoverToZt) {
+                    val ztHost = _appSettings.value.defaultZeroTierHost.ifBlank { "10.147.17.100" }
+                    val ztProfile =
+                        initialProfile.copy(
+                            displayName = "Windows 主力机 (ZeroTier 自动切换)",
+                            host = ztHost,
+                            useBuiltInZeroTier = true,
+                        )
+                    postToast("局域网未响应，已自动切换至内置 ZeroTier 尝试连接...", HerdrToastLevel.INFO)
+                    val ztResult = controller.connect(ztProfile)
+                    if (ztResult.isSuccess) {
+                        _profile.value = ztProfile
+                        saveProfile(ztProfile)
+                        syncKeepAliveNotification()
+                        postToast("已通过 ZeroTier 自动连入远端牧群", HerdrToastLevel.SUCCESS)
+                        return@launch
+                    }
+                }
+                val finalState = controller.connectionState.value
+                if (finalState is ConnectionState.Failed && isUnrecoverableErrorKind(finalState.errorKind)) {
+                    HerdrKeepAliveCoordinator.userWantsConnectionAlive = false
+                }
+                syncKeepAliveNotification()
             }
-            val finalState = controller.connectionState.value
-            if (finalState is ConnectionState.Failed && isUnrecoverableErrorKind(finalState.errorKind)) {
-                HerdrKeepAliveCoordinator.userWantsConnectionAlive = false
-            }
-            syncKeepAliveNotification()
-        }
     }
 
     fun disconnectNow() {
@@ -1418,24 +1571,24 @@ class HerdrMainViewModel(
             runCatching { previousSession?.detach() }
             controller.disconnect()
             syncKeepAliveNotification()
-            _toastBanner.value = "已安全断开手机端连接（远端终端与 Agent 继续保持运行）"
+            postToast("已安全断开手机端连接（远端终端与 Agent 继续保持运行）", HerdrToastLevel.INFO)
         }
     }
 
     fun refreshTerminals() {
         viewModelScope.launch {
-            controller.refreshTerminals()
+            controller
+                .refreshTerminals()
                 .onSuccess {
                     syncKeepAliveNotification()
-                    _toastBanner.value = "已刷新 ${it.size} 个在线终端"
-                }
-                .onFailure { _toastBanner.value = "刷新失败：${it.message}" }
+                    postToast("已刷新 ${it.size} 个在线终端", HerdrToastLevel.SUCCESS)
+                }.onFailure { postToast("刷新失败：${it.message}", HerdrToastLevel.ERROR) }
         }
     }
 
     fun attachTerminal(
         summary: TerminalSummary,
-        initialMode: AttachMode = _appSettings.value.defaultAttachMode
+        initialMode: AttachMode = _appSettings.value.defaultAttachMode,
     ) {
         if (_activeSession.value?.address != summary.address) {
             sequenceCoordinator.cancel()
@@ -1454,43 +1607,52 @@ class HerdrMainViewModel(
             syncTerminalTranscript(
                 address = summary.address,
                 dialectHint = StructuredTerminalReader.detectDialect(summary.agentApp),
-                forceRelocate = false
+                forceRelocate = false,
             )
         }
-        sessionJob = HerdrKeepAliveCoordinator.processScope.launch {
-            runCatching { previousSession?.detach() }
-            if (attachGeneration.get() != token || !isActive) return@launch
-            if (summary.cols > 88) {
-                rememberDesktopDimensions(summary.address, summary.cols, summary.rows)
+        sessionJob =
+            HerdrKeepAliveCoordinator.processScope.launch {
+                runCatching { previousSession?.detach() }
+                if (attachGeneration.get() != token || !isActive) return@launch
+                if (summary.cols > 88) {
+                    rememberDesktopDimensions(summary.address, summary.cols, summary.rows)
+                }
+                val opened = controller.openTerminalSession(summary.address, initialMode)
+                opened
+                    .onSuccess { session ->
+                        if (attachGeneration.get() != token || !isActive) {
+                            runCatching { session.detach() }
+                            return@onSuccess
+                        }
+                        _activeSession.value = session
+                        watchSessionAttachment(session, summary, token)
+                        syncKeepAliveNotification()
+                        selectTab(WorkspaceTab.TERMINAL)
+                        val curCols = session.dimensions.value.first
+                        postToast(
+                            if (curCols <= 88) {
+                                "已连接 ${summary.address}（当前保持手机 PTY 宽度 ${curCols}列，切后台不断流）"
+                            } else if (initialMode == AttachMode.OBSERVE) {
+                                "已进入 ${summary.address} 只读模式（${summary.cols}×${summary.rows}，后台保活中）"
+                            } else {
+                                "已进入 ${summary.address} 互动接管模式（后台保活中）"
+                            },
+                            HerdrToastLevel.SUCCESS,
+                        )
+                    }.onFailure { err ->
+                        if (attachGeneration.get() == token && _activeSession.value == null) {
+                            _activeTerminalSummary.value = null
+                        }
+                        postToast("打开终端流失败：${err.message}", HerdrToastLevel.ERROR)
+                    }
             }
-            val opened = controller.openTerminalSession(summary.address, initialMode)
-            opened.onSuccess { session ->
-                if (attachGeneration.get() != token || !isActive) {
-                    runCatching { session.detach() }
-                    return@onSuccess
-                }
-                _activeSession.value = session
-                watchSessionAttachment(session, summary, token)
-                syncKeepAliveNotification()
-                selectTab(WorkspaceTab.TERMINAL)
-                val curCols = session.dimensions.value.first
-                _toastBanner.value = if (curCols <= 88) {
-                    "已连接 ${summary.address}（当前保持手机 PTY 宽度 ${curCols}列，切后台不断流）"
-                } else if (initialMode == AttachMode.OBSERVE) {
-                    "已进入 ${summary.address} 只读模式（${summary.cols}×${summary.rows}，后台保活中）"
-                } else {
-                    "已进入 ${summary.address} 互动接管模式（后台保活中）"
-                }
-            }.onFailure { err ->
-                if (attachGeneration.get() == token && _activeSession.value == null) {
-                    _activeTerminalSummary.value = null
-                }
-                _toastBanner.value = "打开终端流失败：${err.message}"
-            }
-        }
     }
 
-    private fun rememberDesktopDimensions(address: String, cols: Int, rows: Int) {
+    private fun rememberDesktopDimensions(
+        address: String,
+        cols: Int,
+        rows: Int,
+    ) {
         if (cols <= 88 || rows <= 0) return
         val updated = _savedDesktopDims.value.toMutableMap()
         updated[address] = cols to rows
@@ -1514,14 +1676,14 @@ class HerdrMainViewModel(
                 runCatching { session.setMode(AttachMode.TAKEOVER) }
             }
             val safeRows = curRows.coerceIn(24, 160)
-            session.requestResize(clampedCols, safeRows)
+            session
+                .requestResize(clampedCols, safeRows)
                 .onSuccess {
                     val orig = _savedDesktopDims.value[session.address]
                     val origHint = if (orig != null) "（点「释放」还原 ${orig.first}×${orig.second}）" else ""
-                    _toastBanner.value = "已同步 ${session.address} 列宽为 ${clampedCols}×${safeRows}$origHint"
-                }
-                .onFailure { err ->
-                    _toastBanner.value = "PTY 宽度同步失败：${err.message}"
+                    postToast("已同步 ${session.address} 列宽为 $clampedCols×${safeRows}$origHint", HerdrToastLevel.SUCCESS)
+                }.onFailure { err ->
+                    postToast("PTY 宽度同步失败：${err.message}", HerdrToastLevel.ERROR)
                 }
         }
     }
@@ -1541,36 +1703,43 @@ class HerdrMainViewModel(
                 runCatching { session.setMode(AttachMode.OBSERVE) }
             }
             modeBeforePtyResize = null
-            resizeRes.onSuccess {
-                _toastBanner.value = "已释放 ${session.address} PTY 并还原桌面尺寸 ${origCols}×${origRows}"
-            }.onFailure { err ->
-                _toastBanner.value = "释放 PTY 失败：${err.message}"
-            }
+            resizeRes
+                .onSuccess {
+                    postToast("已释放 ${session.address} PTY 并还原桌面尺寸 $origCols×$origRows", HerdrToastLevel.SUCCESS)
+                }.onFailure { err ->
+                    postToast("释放 PTY 失败：${err.message}", HerdrToastLevel.ERROR)
+                }
         }
     }
 
     fun toggleAttachMode() {
         val current = _activeSession.value ?: return
         viewModelScope.launch {
-            val next = if (current.mode.value == AttachMode.OBSERVE) {
-                AttachMode.TAKEOVER
-            } else {
-                AttachMode.OBSERVE
-            }
-            val result = runCatching { current.setMode(next) }
-            result.onSuccess {
-                lastDesiredAttachMode = next
-                _toastBanner.value = if (next == AttachMode.OBSERVE) {
-                    "已切换为只读观看模式"
+            val next =
+                if (current.mode.value == AttachMode.OBSERVE) {
+                    AttachMode.TAKEOVER
                 } else {
-                    "已切换为接管模式（可输入与发送按键）"
+                    AttachMode.OBSERVE
                 }
-            }.onFailure { err ->
-                if (err is CancellationException) throw err
-                _toastBanner.value = "切换模式失败：${err.message ?: err.javaClass.simpleName}"
-            }
+            val result = runCatching { current.setMode(next) }
+            result
+                .onSuccess {
+                    lastDesiredAttachMode = next
+                    postToast(
+                        if (next == AttachMode.OBSERVE) {
+                            "已切换为只读观看模式"
+                        } else {
+                            "已切换为接管模式（可输入与发送按键）"
+                        },
+                        HerdrToastLevel.INFO,
+                    )
+                }.onFailure { err ->
+                    if (err is CancellationException) throw err
+                    postToast("切换模式失败：${err.message ?: err.javaClass.simpleName}", HerdrToastLevel.ERROR)
+                }
         }
     }
+
     fun markTerminalDoneAcknowledged(summary: TerminalSummary) {
         val updated = _acknowledgedDoneTurns.value.toMutableMap()
         updated[summary.address] = summary.turn
@@ -1578,18 +1747,20 @@ class HerdrMainViewModel(
         syncKeepAliveNotification()
     }
 
-    fun getDraftForTerminal(address: String): String =
-        _composerStatesByAddress.value[address]?.draftText.orEmpty()
+    fun getDraftForTerminal(address: String): String = _composerStatesByAddress.value[address]?.draftText.orEmpty()
 
-    fun updateDraftForTerminal(address: String, draft: String) {
+    fun updateDraftForTerminal(
+        address: String,
+        draft: String,
+    ) {
         publishComposerStates(
-            TerminalComposerReducer.updateUserDraft(_composerStatesByAddress.value, address, draft)
+            TerminalComposerReducer.updateUserDraft(_composerStatesByAddress.value, address, draft),
         )
     }
 
     fun clearComposerSendError(address: String) {
         publishComposerStates(
-            TerminalComposerReducer.clearSendError(_composerStatesByAddress.value, address)
+            TerminalComposerReducer.clearSendError(_composerStatesByAddress.value, address),
         )
     }
 
@@ -1602,7 +1773,7 @@ class HerdrMainViewModel(
     fun quickDispatchToTerminal(
         summary: TerminalSummary,
         payload: String,
-        isSpecialKey: Boolean = false
+        isSpecialKey: Boolean = false,
     ) {
         if (payload.isEmpty()) return
         val displayLabel = if (isSpecialKey) payload.uppercase() else payload
@@ -1613,24 +1784,27 @@ class HerdrMainViewModel(
                 if (currentSession.mode.value == AttachMode.OBSERVE) {
                     runCatching { currentSession.setMode(AttachMode.TAKEOVER) }
                 }
-                val res = if (isSpecialKey) {
-                    currentSession.sendSpecialKey(payload)
-                } else {
-                    currentSession.sendLine(payload)
-                }
-                res.onSuccess {
-                    markTerminalDoneAcknowledged(summary)
-                    _dispatchedReceipts.value = _dispatchedReceipts.value + (
-                        summary.address to DispatchedReceipt(
-                            address = summary.address,
-                            text = displayLabel,
-                            sentAtTurn = summary.turn
+                val res =
+                    if (isSpecialKey) {
+                        currentSession.sendSpecialKey(payload)
+                    } else {
+                        currentSession.sendLine(payload)
+                    }
+                res
+                    .onSuccess {
+                        markTerminalDoneAcknowledged(summary)
+                        _dispatchedReceipts.value = _dispatchedReceipts.value + (
+                            summary.address to
+                                DispatchedReceipt(
+                                    address = summary.address,
+                                    text = displayLabel,
+                                    sentAtTurn = summary.turn,
+                                )
                         )
-                        )
-                    _toastBanner.value = "✓ 已向 ${summary.address} 发送批示：$displayLabel"
-                }.onFailure { err ->
-                    _toastBanner.value = "发送失败：${err.message}"
-                }
+                        postToast("已向 ${summary.address} 发送批示：$displayLabel", HerdrToastLevel.SUCCESS)
+                    }.onFailure { err ->
+                        postToast("发送失败：${err.message}", HerdrToastLevel.ERROR)
+                    }
             }
             return
         }
@@ -1638,41 +1812,48 @@ class HerdrMainViewModel(
         // Dispatch directly from Inbox without forcing navigation
         HerdrKeepAliveCoordinator.processScope.launch {
             val opened = controller.openTerminalSession(summary.address, AttachMode.TAKEOVER)
-            opened.onSuccess { tempSession ->
-                val sendRes = if (isSpecialKey) {
-                    tempSession.sendSpecialKey(payload)
-                } else {
-                    tempSession.sendLine(payload)
-                }
-                delay(220)
-                runCatching { tempSession.detach() }
-                controller.refreshTerminals()
-                syncKeepAliveNotification()
-                sendRes.onSuccess {
-                    markTerminalDoneAcknowledged(summary)
-                    _dispatchedReceipts.value = _dispatchedReceipts.value + (
-                        summary.address to DispatchedReceipt(
-                            address = summary.address,
-                            text = displayLabel,
-                            sentAtTurn = summary.turn
-                        )
-                        )
-                    _toastBanner.value = "✓ 已向 ${summary.address} 下达批示：$displayLabel"
+            opened
+                .onSuccess { tempSession ->
+                    val sendRes =
+                        if (isSpecialKey) {
+                            tempSession.sendSpecialKey(payload)
+                        } else {
+                            tempSession.sendLine(payload)
+                        }
+                    delay(220)
+                    runCatching { tempSession.detach() }
+                    controller.refreshTerminals()
+                    syncKeepAliveNotification()
+                    sendRes
+                        .onSuccess {
+                            markTerminalDoneAcknowledged(summary)
+                            _dispatchedReceipts.value = _dispatchedReceipts.value + (
+                                summary.address to
+                                    DispatchedReceipt(
+                                        address = summary.address,
+                                        text = displayLabel,
+                                        sentAtTurn = summary.turn,
+                                    )
+                            )
+                            postToast("已向 ${summary.address} 下达批示：$displayLabel", HerdrToastLevel.SUCCESS)
+                        }.onFailure { err ->
+                            postToast("发送失败：${err.message}", HerdrToastLevel.ERROR)
+                        }
                 }.onFailure { err ->
-                    _toastBanner.value = "发送失败：${err.message}"
+                    postToast("无法连接 ${summary.address}：${err.message}", HerdrToastLevel.ERROR)
                 }
-            }.onFailure { err ->
-                _toastBanner.value = "无法连接 ${summary.address}：${err.message}"
-            }
         }
     }
 
-    fun uploadImagesToActiveTerminal(context: Context, uris: List<android.net.Uri>) {
+    fun uploadImagesToActiveTerminal(
+        context: Context,
+        uris: List<android.net.Uri>,
+    ) {
         if (uris.isEmpty()) return
         val session = _activeSession.value
         val curSummary = _activeTerminalSummary.value
         if (session == null || curSummary == null) {
-            _toastBanner.value = "请先打开一个终端再上传图片"
+            postToast("请先打开一个终端再上传图片", HerdrToastLevel.WARNING)
             return
         }
         val targetAddress = session.address
@@ -1684,12 +1865,16 @@ class HerdrMainViewModel(
                 runCatching { session.setMode(AttachMode.TAKEOVER) }
             }
             for ((idx, uri) in uris.withIndex()) {
-                val attachmentId = java.util.UUID.randomUUID().toString()
-                val placeholder = StagedImageAttachment(
-                    id = attachmentId,
-                    displayName = "图片 ${idx + 1}",
-                    uploading = true
-                )
+                val attachmentId =
+                    java.util.UUID
+                        .randomUUID()
+                        .toString()
+                val placeholder =
+                    StagedImageAttachment(
+                        id = attachmentId,
+                        displayName = "图片 ${idx + 1}",
+                        uploading = true,
+                    )
                 updateAttachmentsForAddress(targetAddress) { it + placeholder }
 
                 val preparedRes = ImageUploadPreparer.prepare(appCtx, uri)
@@ -1700,7 +1885,7 @@ class HerdrMainViewModel(
                             if (it.id == attachmentId) it.copy(uploading = false, error = errMsg) else it
                         }
                     }
-                    _toastBanner.value = "图片处理失败：$errMsg"
+                    postToast("图片处理失败：$errMsg", HerdrToastLevel.ERROR)
                     continue
                 }
 
@@ -1716,54 +1901,62 @@ class HerdrMainViewModel(
                 }
 
                 val putRes = session.putFile(prepared.fileName, prepared.bytes)
-                putRes.onSuccess { landed ->
-                    updateAttachmentsForAddress(targetAddress) { list ->
-                        list.map {
-                            if (it.id == attachmentId) {
-                                it.copy(
-                                    sizeBytes = landed.bytes,
-                                    remotePath = landed.path,
-                                    uploading = false,
-                                    error = null
-                                )
-                            } else {
-                                it
+                putRes
+                    .onSuccess { landed ->
+                        updateAttachmentsForAddress(targetAddress) { list ->
+                            list.map {
+                                if (it.id == attachmentId) {
+                                    it.copy(
+                                        sizeBytes = landed.bytes,
+                                        remotePath = landed.path,
+                                        uploading = false,
+                                        error = null,
+                                    )
+                                } else {
+                                    it
+                                }
                             }
                         }
-                    }
-                }.onFailure { err ->
-                    val errMsg = err.message ?: "上传失败"
-                    updateAttachmentsForAddress(targetAddress) { list ->
-                        list.map {
-                            if (it.id == attachmentId) it.copy(uploading = false, error = errMsg) else it
+                    }.onFailure { err ->
+                        val errMsg = err.message ?: "上传失败"
+                        updateAttachmentsForAddress(targetAddress) { list ->
+                            list.map {
+                                if (it.id == attachmentId) it.copy(uploading = false, error = errMsg) else it
+                            }
                         }
+                        postToast("图片上传失败：$errMsg", HerdrToastLevel.ERROR)
                     }
-                    _toastBanner.value = "图片上传失败：$errMsg"
-                }
             }
         }
     }
 
-    fun removeStagedAttachment(address: String, attachmentId: String) {
+    fun removeStagedAttachment(
+        address: String,
+        attachmentId: String,
+    ) {
         updateAttachmentsForAddress(address) { list -> list.filterNot { it.id == attachmentId } }
     }
 
     private fun updateAttachmentsForAddress(
         address: String,
-        transform: (List<StagedImageAttachment>) -> List<StagedImageAttachment>
+        transform: (List<StagedImageAttachment>) -> List<StagedImageAttachment>,
     ) {
         publishComposerStates(
-            TerminalComposerReducer.updateAttachments(_composerStatesByAddress.value, address, transform)
+            TerminalComposerReducer.updateAttachments(_composerStatesByAddress.value, address, transform),
         )
     }
 
-    fun sendTerminalSubmission(text: String, isAgentTui: Boolean, submitWithEnter: Boolean = true) {
+    fun sendTerminalSubmission(
+        text: String,
+        isAgentTui: Boolean,
+        submitWithEnter: Boolean = true,
+    ) {
         val session = _activeSession.value ?: return
         val address = session.address
         val curSummary = _activeTerminalSummary.value
         val attachments = _composerStatesByAddress.value[address]?.stagedAttachments.orEmpty()
         if (attachments.any { it.uploading }) {
-            _toastBanner.value = "图片正在上传中，请稍候…"
+            postToast("图片正在上传中，请稍候…", HerdrToastLevel.INFO)
             return
         }
         val ready = attachments.filter { !it.remotePath.isNullOrBlank() }
@@ -1786,64 +1979,73 @@ class HerdrMainViewModel(
             if (session.mode.value == AttachMode.OBSERVE) {
                 runCatching { session.setMode(AttachMode.TAKEOVER) }
             }
-            session.sendSubmission(
-                text = text,
-                attachmentPaths = targetPaths,
-                isAgentTui = isAgentTui,
-                submitWithEnter = submitWithEnter
-            ).onSuccess {
-                val receipt = if (submitWithEnter && curSummary != null) {
-                    markTerminalDoneAcknowledged(curSummary)
-                    val receiptLabel = listOf(
-                        text.trim(),
-                        ready.joinToString(" ") { "[📎 ${it.displayName}]" }
-                    ).filter { it.isNotEmpty() }.joinToString(" ")
-                    DispatchedReceipt(
-                        address = address,
-                        text = receiptLabel,
-                        sentAtTurn = curSummary.turn
+            session
+                .sendSubmission(
+                    text = text,
+                    attachmentPaths = targetPaths,
+                    isAgentTui = isAgentTui,
+                    submitWithEnter = submitWithEnter,
+                ).onSuccess {
+                    val receipt =
+                        if (submitWithEnter && curSummary != null) {
+                            markTerminalDoneAcknowledged(curSummary)
+                            val receiptLabel =
+                                listOf(
+                                    text.trim(),
+                                    ready.joinToString(" ") { "[附件 ${it.displayName}]" },
+                                ).filter { it.isNotEmpty() }.joinToString(" ")
+                            DispatchedReceipt(
+                                address = address,
+                                text = receiptLabel,
+                                sentAtTurn = curSummary.turn,
+                            )
+                        } else {
+                            null
+                        }
+                    publishComposerStates(
+                        TerminalComposerReducer.completeImmediateSendSuccess(
+                            states = _composerStatesByAddress.value,
+                            address = address,
+                            sentAttachmentIds = sentAttachmentIds,
+                            clearDraft = submitWithEnter || text.isNotEmpty(),
+                            receipt = receipt,
+                        ),
                     )
-                } else {
-                    null
-                }
-                publishComposerStates(
-                    TerminalComposerReducer.completeImmediateSendSuccess(
-                        states = _composerStatesByAddress.value,
-                        address = address,
-                        sentAttachmentIds = sentAttachmentIds,
-                        clearDraft = submitWithEnter || text.isNotEmpty(),
-                        receipt = receipt
+                    if (receipt != null) {
+                        _dispatchedReceipts.value = _dispatchedReceipts.value + (address to receipt)
+                    }
+                    postToast(
+                        if (submitWithEnter) {
+                            "已发送 ${targetPaths.size} 张图片与指令给 $address"
+                        } else {
+                            "已将 ${targetPaths.size} 张图片路径填入 $address 输入框"
+                        },
+                        HerdrToastLevel.SUCCESS,
                     )
-                )
-                if (receipt != null) {
-                    _dispatchedReceipts.value = _dispatchedReceipts.value + (address to receipt)
-                }
-                _toastBanner.value = if (submitWithEnter) {
-                    "✓ 已发送 ${targetPaths.size} 张图片与指令给 $address"
-                } else {
-                    "✓ 已将 ${targetPaths.size} 张图片路径填入 $address 输入框"
-                }
-                if (submitWithEnter) {
-                    delay(400)
-                    controller.refreshTerminals()
-                    delay(1400)
-                    controller.refreshTerminals()
-                }
-            }.onFailure { err ->
-                val errMsg = err.message ?: "发送失败"
-                publishComposerStates(
-                    TerminalComposerReducer.completeImmediateSendFailure(
-                        states = _composerStatesByAddress.value,
-                        address = address,
-                        errorMessage = errMsg
+                    if (submitWithEnter) {
+                        delay(400)
+                        controller.refreshTerminals()
+                        delay(1400)
+                        controller.refreshTerminals()
+                    }
+                }.onFailure { err ->
+                    val errMsg = err.message ?: "发送失败"
+                    publishComposerStates(
+                        TerminalComposerReducer.completeImmediateSendFailure(
+                            states = _composerStatesByAddress.value,
+                            address = address,
+                            errorMessage = errMsg,
+                        ),
                     )
-                )
-                _toastBanner.value = errMsg
-            }
+                    postToast(errMsg, HerdrToastLevel.ERROR)
+                }
         }
     }
 
-    fun sendTerminalLine(line: String, asRawBytes: Boolean = false) {
+    fun sendTerminalLine(
+        line: String,
+        asRawBytes: Boolean = false,
+    ) {
         if (line.isEmpty()) return
         val session = _activeSession.value ?: return
         val address = session.address
@@ -1858,50 +2060,53 @@ class HerdrMainViewModel(
             if (session.mode.value == AttachMode.OBSERVE) {
                 runCatching { session.setMode(AttachMode.TAKEOVER) }
             }
-            val result = if (asRawBytes) {
-                session.sendRawInput((line + "\r").encodeToByteArray())
-            } else {
-                session.sendLine(line)
-            }
-            result.onSuccess {
-                val receipt = if (curSummary != null) {
-                    markTerminalDoneAcknowledged(curSummary)
-                    DispatchedReceipt(
-                        address = address,
-                        text = line,
-                        sentAtTurn = curSummary.turn
-                    )
+            val result =
+                if (asRawBytes) {
+                    session.sendRawInput((line + "\r").encodeToByteArray())
                 } else {
-                    null
+                    session.sendLine(line)
                 }
-                publishComposerStates(
-                    TerminalComposerReducer.completeImmediateSendSuccess(
-                        states = _composerStatesByAddress.value,
-                        address = address,
-                        sentAttachmentIds = emptySet(),
-                        clearDraft = true,
-                        receipt = receipt
+            result
+                .onSuccess {
+                    val receipt =
+                        if (curSummary != null) {
+                            markTerminalDoneAcknowledged(curSummary)
+                            DispatchedReceipt(
+                                address = address,
+                                text = line,
+                                sentAtTurn = curSummary.turn,
+                            )
+                        } else {
+                            null
+                        }
+                    publishComposerStates(
+                        TerminalComposerReducer.completeImmediateSendSuccess(
+                            states = _composerStatesByAddress.value,
+                            address = address,
+                            sentAttachmentIds = emptySet(),
+                            clearDraft = true,
+                            receipt = receipt,
+                        ),
                     )
-                )
-                if (receipt != null) {
-                    _dispatchedReceipts.value = _dispatchedReceipts.value + (address to receipt)
+                    if (receipt != null) {
+                        _dispatchedReceipts.value = _dispatchedReceipts.value + (address to receipt)
+                    }
+                    postToast("已发送给 $address", HerdrToastLevel.SUCCESS)
+                    delay(400)
+                    controller.refreshTerminals()
+                    delay(1400)
+                    controller.refreshTerminals()
+                }.onFailure { err ->
+                    val errMsg = err.message ?: "发送失败"
+                    publishComposerStates(
+                        TerminalComposerReducer.completeImmediateSendFailure(
+                            states = _composerStatesByAddress.value,
+                            address = address,
+                            errorMessage = errMsg,
+                        ),
+                    )
+                    postToast(errMsg, HerdrToastLevel.ERROR)
                 }
-                _toastBanner.value = "✓ 已发送给 $address"
-                delay(400)
-                controller.refreshTerminals()
-                delay(1400)
-                controller.refreshTerminals()
-            }.onFailure { err ->
-                val errMsg = err.message ?: "发送失败"
-                publishComposerStates(
-                    TerminalComposerReducer.completeImmediateSendFailure(
-                        states = _composerStatesByAddress.value,
-                        address = address,
-                        errorMessage = errMsg
-                    )
-                )
-                _toastBanner.value = errMsg
-            }
         }
     }
 
@@ -1912,24 +2117,25 @@ class HerdrMainViewModel(
     fun enqueuePromptForActiveTerminal(
         text: String,
         isAgentTui: Boolean,
-        mode: QueuedDispatchMode = QueuedDispatchMode.FOLLOW_UP
+        mode: QueuedDispatchMode = QueuedDispatchMode.FOLLOW_UP,
     ) {
         val session = _activeSession.value ?: return
         val address = session.address
         val curSummary = _activeTerminalSummary.value
         val attachments = _composerStatesByAddress.value[address]?.stagedAttachments.orEmpty()
         if (attachments.any { it.uploading }) {
-            _toastBanner.value = "图片正在上传中，请稍候…"
+            postToast("图片正在上传中，请稍候…", HerdrToastLevel.INFO)
             return
         }
-        val (nextStates, item) = TerminalComposerReducer.enqueueFromComposer(
-            states = _composerStatesByAddress.value,
-            address = address,
-            text = text,
-            isAgentTui = isAgentTui,
-            mode = mode,
-            currentTurn = curSummary?.turn ?: 0
-        )
+        val (nextStates, item) =
+            TerminalComposerReducer.enqueueFromComposer(
+                states = _composerStatesByAddress.value,
+                address = address,
+                text = text,
+                isAgentTui = isAgentTui,
+                mode = mode,
+                currentTurn = curSummary?.turn ?: 0,
+            )
         if (item == null) return
         publishComposerStates(nextStates)
         if (curSummary != null) {
@@ -1940,19 +2146,23 @@ class HerdrMainViewModel(
         ) {
             sawWorkingByAddress[address] = true
         }
-        _toastBanner.value = if (mode == QueuedDispatchMode.FOLLOW_UP) {
-            "⏳ 已加入待发队列，本轮结束后将自动发送"
+        if (mode == QueuedDispatchMode.FOLLOW_UP) {
+            postToast("已加入待发队列，本轮结束后将自动发送", HerdrToastLevel.QUEUE_AUTO)
         } else {
-            "📌 已放入待发队列"
+            postToast("已放入待发队列", HerdrToastLevel.QUEUE_MANUAL)
         }
     }
 
-    fun sendQueuedPromptNow(address: String, itemId: String) {
-        val (nextStates, item) = TerminalComposerReducer.beginQueuedDispatch(
-            states = _composerStatesByAddress.value,
-            address = address,
-            itemId = itemId
-        )
+    fun sendQueuedPromptNow(
+        address: String,
+        itemId: String,
+    ) {
+        val (nextStates, item) =
+            TerminalComposerReducer.beginQueuedDispatch(
+                states = _composerStatesByAddress.value,
+                address = address,
+                itemId = itemId,
+            )
         if (item == null) return
         publishComposerStates(nextStates)
         queueDispatchJobs.remove(address)?.cancel()
@@ -1960,33 +2170,48 @@ class HerdrMainViewModel(
         dispatchQueuedItem(address, item, isSteer = true)
     }
 
-    fun editQueuedPrompt(address: String, itemId: String) {
-        val termSummary = controller.terminals.value.firstOrNull { it.address == address }
-            ?: _activeTerminalSummary.value?.takeIf { it.address == address }
-        val (nextStates, edited) = TerminalComposerReducer.editQueuedItem(
-            states = _composerStatesByAddress.value,
-            address = address,
-            itemId = itemId,
-            currentTurn = termSummary?.turn ?: 0
-        )
+    fun editQueuedPrompt(
+        address: String,
+        itemId: String,
+    ) {
+        val termSummary =
+            controller.terminals.value.firstOrNull { it.address == address }
+                ?: _activeTerminalSummary.value?.takeIf { it.address == address }
+        val (nextStates, edited) =
+            TerminalComposerReducer.editQueuedItem(
+                states = _composerStatesByAddress.value,
+                address = address,
+                itemId = itemId,
+                currentTurn = termSummary?.turn ?: 0,
+            )
         if (!edited) return
         publishComposerStates(nextStates)
         _requestInputFocusSignal.value = android.os.SystemClock.elapsedRealtime()
     }
 
-    fun removeQueuedPrompt(address: String, itemId: String) {
+    fun removeQueuedPrompt(
+        address: String,
+        itemId: String,
+    ) {
         publishComposerStates(
-            TerminalComposerReducer.removeQueuedItem(_composerStatesByAddress.value, address, itemId)
+            TerminalComposerReducer.removeQueuedItem(_composerStatesByAddress.value, address, itemId),
         )
     }
 
-    fun moveQueuedPromptToTop(address: String, itemId: String) {
+    fun moveQueuedPromptToTop(
+        address: String,
+        itemId: String,
+    ) {
         publishComposerStates(
-            TerminalComposerReducer.moveQueuedItemToTop(_composerStatesByAddress.value, address, itemId)
+            TerminalComposerReducer.moveQueuedItemToTop(_composerStatesByAddress.value, address, itemId),
         )
     }
 
-    fun syncLiveAgentStatus(address: String, liveStatus: AgentStateWord, currentTurn: Int) {
+    fun syncLiveAgentStatus(
+        address: String,
+        liveStatus: AgentStateWord,
+        currentTurn: Int,
+    ) {
         latestStatusByAddress[address] = liveStatus
         if (controller.connectionState.value !is ConnectionState.Connected) {
             queueDispatchJobs.remove(address)?.cancel()
@@ -2004,14 +2229,19 @@ class HerdrMainViewModel(
         maybeScheduleQueueDispatch(address, liveStatus, currentTurn)
     }
 
-    private fun maybeScheduleQueueDispatch(address: String, status: AgentStateWord, currentTurn: Int) {
+    private fun maybeScheduleQueueDispatch(
+        address: String,
+        status: AgentStateWord,
+        currentTurn: Int,
+    ) {
         if (controller.connectionState.value !is ConnectionState.Connected) return
         if (status != AgentStateWord.DONE && status != AgentStateWord.IDLE) return
         val composerState = _composerStatesByAddress.value[address] ?: return
         if (composerState.isBusySending) return
-        val head = composerState.queuedPrompts
-            .firstOrNull { it.mode == QueuedDispatchMode.FOLLOW_UP && it.deliveryState == QueuedItemDeliveryState.PENDING }
-            ?: return
+        val head =
+            composerState.queuedPrompts
+                .firstOrNull { it.mode == QueuedDispatchMode.FOLLOW_UP && it.deliveryState == QueuedItemDeliveryState.PENDING }
+                ?: return
         val sawWorking = sawWorkingByAddress[address] == true
         val elapsedSinceEnqueue = System.currentTimeMillis() - head.createdAtMs
         val turnAdvanced = currentTurn > head.enqueuedAtTurn
@@ -2021,186 +2251,209 @@ class HerdrMainViewModel(
         if (sequenceStatus.value?.address == address) return
         if (queueDispatchJobs[address]?.isActive == true) return
 
-        queueDispatchJobs[address] = HerdrKeepAliveCoordinator.processScope.launch {
-            delay(650)
-            if (controller.connectionState.value !is ConnectionState.Connected) {
+        queueDispatchJobs[address] =
+            HerdrKeepAliveCoordinator.processScope.launch {
+                delay(650)
+                if (controller.connectionState.value !is ConnectionState.Connected) {
+                    queueDispatchJobs.remove(address)
+                    return@launch
+                }
+                val recheckedStatus =
+                    latestStatusByAddress[address]
+                        ?: controller.terminals.value
+                            .firstOrNull { it.address == address }
+                            ?.agentStatus
+                        ?: status
+                if (recheckedStatus != AgentStateWord.DONE && recheckedStatus != AgentStateWord.IDLE) {
+                    queueDispatchJobs.remove(address)
+                    return@launch
+                }
+                if (sequenceStatus.value?.address == address) {
+                    queueDispatchJobs.remove(address)
+                    return@launch
+                }
+                val activeSess = _activeSession.value?.takeIf { it.address == address }
+                val latestScreen =
+                    if (activeSess != null) {
+                        activeSess.refreshScreenNow(screenOnly = true).getOrNull() ?: activeSess.screenSnapshot.value
+                    } else {
+                        controller.readTerminalPreview(address).getOrNull()
+                    }
+                val termSummary =
+                    controller.terminals.value.firstOrNull { it.address == address }
+                        ?: _activeTerminalSummary.value?.takeIf { it.address == address }
+                if (!latestScreen.isNullOrBlank() &&
+                    StructuredTerminalReader.hasInteractiveDialogOnScreen(latestScreen, termSummary)
+                ) {
+                    postToast("终端存在待处理交互面板，已暂停队列自动发送", HerdrToastLevel.WARNING)
+                    queueDispatchJobs.remove(address)
+                    return@launch
+                }
+                val currentList = _composerStatesByAddress.value[address]?.queuedPrompts.orEmpty()
+                val candidate =
+                    currentList.firstOrNull {
+                        it.mode == QueuedDispatchMode.FOLLOW_UP && it.deliveryState == QueuedItemDeliveryState.PENDING
+                    }
+                if (candidate == null) {
+                    queueDispatchJobs.remove(address)
+                    return@launch
+                }
+                val (nextStates, toSend) =
+                    TerminalComposerReducer.beginQueuedDispatch(
+                        states = _composerStatesByAddress.value,
+                        address = address,
+                        itemId = candidate.id,
+                    )
+                if (toSend == null) {
+                    queueDispatchJobs.remove(address)
+                    return@launch
+                }
+                publishComposerStates(nextStates)
+                sawWorkingByAddress[address] = false
                 queueDispatchJobs.remove(address)
-                return@launch
+                dispatchQueuedItem(address, toSend, isSteer = false)
             }
-            val recheckedStatus = latestStatusByAddress[address]
-                ?: controller.terminals.value.firstOrNull { it.address == address }?.agentStatus
-                ?: status
-            if (recheckedStatus != AgentStateWord.DONE && recheckedStatus != AgentStateWord.IDLE) {
-                queueDispatchJobs.remove(address)
-                return@launch
-            }
-            if (sequenceStatus.value?.address == address) {
-                queueDispatchJobs.remove(address)
-                return@launch
-            }
-            val activeSess = _activeSession.value?.takeIf { it.address == address }
-            val latestScreen = if (activeSess != null) {
-                activeSess.refreshScreenNow(screenOnly = true).getOrNull() ?: activeSess.screenSnapshot.value
-            } else {
-                controller.readTerminalPreview(address).getOrNull()
-            }
-            val termSummary = controller.terminals.value.firstOrNull { it.address == address }
-                ?: _activeTerminalSummary.value?.takeIf { it.address == address }
-            if (!latestScreen.isNullOrBlank() &&
-                StructuredTerminalReader.hasInteractiveDialogOnScreen(latestScreen, termSummary)
-            ) {
-                _toastBanner.value = "终端存在待处理交互面板，已暂停队列自动发送"
-                queueDispatchJobs.remove(address)
-                return@launch
-            }
-            val currentList = _composerStatesByAddress.value[address]?.queuedPrompts.orEmpty()
-            val candidate = currentList.firstOrNull {
-                it.mode == QueuedDispatchMode.FOLLOW_UP && it.deliveryState == QueuedItemDeliveryState.PENDING
-            }
-            if (candidate == null) {
-                queueDispatchJobs.remove(address)
-                return@launch
-            }
-            val (nextStates, toSend) = TerminalComposerReducer.beginQueuedDispatch(
-                states = _composerStatesByAddress.value,
-                address = address,
-                itemId = candidate.id
-            )
-            if (toSend == null) {
-                queueDispatchJobs.remove(address)
-                return@launch
-            }
-            publishComposerStates(nextStates)
-            sawWorkingByAddress[address] = false
-            queueDispatchJobs.remove(address)
-            dispatchQueuedItem(address, toSend, isSteer = false)
-        }
     }
 
-    private fun dispatchQueuedItem(address: String, item: QueuedPromptItem, isSteer: Boolean) {
-        val termSummary = controller.terminals.value.firstOrNull { it.address == address }
-            ?: _activeTerminalSummary.value?.takeIf { it.address == address }
-        val receiptLabel = buildList {
-            if (item.text.isNotBlank()) add(item.text)
-            item.attachmentNames.forEach { add("[📎 $it]") }
-        }.joinToString(" ")
+    private fun dispatchQueuedItem(
+        address: String,
+        item: QueuedPromptItem,
+        isSteer: Boolean,
+    ) {
+        val termSummary =
+            controller.terminals.value.firstOrNull { it.address == address }
+                ?: _activeTerminalSummary.value?.takeIf { it.address == address }
+        val receiptLabel =
+            buildList {
+                if (item.text.isNotBlank()) add(item.text)
+                item.attachmentNames.forEach { add("[附件 $it]") }
+            }.joinToString(" ")
 
         val activeSess = _activeSession.value?.takeIf { it.address == address }
         HerdrKeepAliveCoordinator.processScope.launch {
-            val sendRes = if (activeSess != null) {
-                if (activeSess.mode.value == AttachMode.OBSERVE) {
-                    runCatching { activeSess.setMode(AttachMode.TAKEOVER) }
-                }
-                if (item.attachmentPaths.isNotEmpty()) {
-                    activeSess.sendSubmission(
-                        text = item.text,
-                        attachmentPaths = item.attachmentPaths,
-                        isAgentTui = item.isAgentTui,
-                        submitWithEnter = true
-                    )
+            val sendRes =
+                if (activeSess != null) {
+                    if (activeSess.mode.value == AttachMode.OBSERVE) {
+                        runCatching { activeSess.setMode(AttachMode.TAKEOVER) }
+                    }
+                    if (item.attachmentPaths.isNotEmpty()) {
+                        activeSess.sendSubmission(
+                            text = item.text,
+                            attachmentPaths = item.attachmentPaths,
+                            isAgentTui = item.isAgentTui,
+                            submitWithEnter = true,
+                        )
+                    } else {
+                        activeSess.sendLine(item.text)
+                    }
                 } else {
-                    activeSess.sendLine(item.text)
-                }
-            } else {
-                val opened = controller.openTerminalSession(address, AttachMode.TAKEOVER)
-                opened.mapCatching { tempSession ->
-                    try {
-                        if (item.attachmentPaths.isNotEmpty()) {
-                            tempSession.sendSubmission(
-                                text = item.text,
-                                attachmentPaths = item.attachmentPaths,
-                                isAgentTui = item.isAgentTui,
-                                submitWithEnter = true
-                            ).getOrThrow()
-                        } else {
-                            tempSession.sendLine(item.text).getOrThrow()
+                    val opened = controller.openTerminalSession(address, AttachMode.TAKEOVER)
+                    opened.mapCatching { tempSession ->
+                        try {
+                            if (item.attachmentPaths.isNotEmpty()) {
+                                tempSession
+                                    .sendSubmission(
+                                        text = item.text,
+                                        attachmentPaths = item.attachmentPaths,
+                                        isAgentTui = item.isAgentTui,
+                                        submitWithEnter = true,
+                                    ).getOrThrow()
+                            } else {
+                                tempSession.sendLine(item.text).getOrThrow()
+                            }
+                            delay(220)
+                        } finally {
+                            runCatching { tempSession.detach() }
                         }
-                        delay(220)
-                    } finally {
-                        runCatching { tempSession.detach() }
                     }
                 }
-            }
-            sendRes.onSuccess {
-                if (termSummary != null) {
-                    markTerminalDoneAcknowledged(termSummary)
-                }
-                val receipt = if (receiptLabel.isNotBlank()) {
-                    DispatchedReceipt(
-                        address = address,
-                        text = receiptLabel,
-                        sentAtTurn = termSummary?.turn ?: item.enqueuedAtTurn
+            sendRes
+                .onSuccess {
+                    if (termSummary != null) {
+                        markTerminalDoneAcknowledged(termSummary)
+                    }
+                    val receipt =
+                        if (receiptLabel.isNotBlank()) {
+                            DispatchedReceipt(
+                                address = address,
+                                text = receiptLabel,
+                                sentAtTurn = termSummary?.turn ?: item.enqueuedAtTurn,
+                            )
+                        } else {
+                            null
+                        }
+                    publishComposerStates(
+                        TerminalComposerReducer.completeQueuedDispatchSuccess(
+                            states = _composerStatesByAddress.value,
+                            address = address,
+                            itemId = item.id,
+                            receipt = receipt,
+                        ),
                     )
-                } else {
-                    null
-                }
-                publishComposerStates(
-                    TerminalComposerReducer.completeQueuedDispatchSuccess(
-                        states = _composerStatesByAddress.value,
-                        address = address,
-                        itemId = item.id,
-                        receipt = receipt
+                    if (receipt != null) {
+                        _dispatchedReceipts.value = _dispatchedReceipts.value + (address to receipt)
+                    }
+                    if (isSteer) {
+                        postToast("已立即插话发送给 $address", HerdrToastLevel.STEER)
+                    } else {
+                        postToast("队列自动续发给 $address", HerdrToastLevel.SUCCESS)
+                    }
+                    delay(400)
+                    controller.refreshTerminals()
+                    delay(1400)
+                    controller.refreshTerminals()
+                }.onFailure { err ->
+                    val errMsg = err.message ?: "队列发送失败"
+                    publishComposerStates(
+                        TerminalComposerReducer.completeQueuedDispatchFailure(
+                            states = _composerStatesByAddress.value,
+                            address = address,
+                            itemId = item.id,
+                            errorMessage = errMsg,
+                        ),
                     )
-                )
-                if (receipt != null) {
-                    _dispatchedReceipts.value = _dispatchedReceipts.value + (address to receipt)
+                    postToast("队列发送失败：$errMsg", HerdrToastLevel.ERROR)
                 }
-                _toastBanner.value = if (isSteer) {
-                    "⚡ 已立即插话发送给 $address"
-                } else {
-                    "✓ 队列自动续发给 $address"
-                }
-                delay(400)
-                controller.refreshTerminals()
-                delay(1400)
-                controller.refreshTerminals()
-            }.onFailure { err ->
-                val errMsg = err.message ?: "队列发送失败"
-                publishComposerStates(
-                    TerminalComposerReducer.completeQueuedDispatchFailure(
-                        states = _composerStatesByAddress.value,
-                        address = address,
-                        itemId = item.id,
-                        errorMessage = errMsg
-                    )
-                )
-                _toastBanner.value = "队列发送失败：$errMsg"
-            }
         }
     }
 
     fun submitAgyAskAnswer(
         questionIndex: Int,
         selectedNumbers: Set<Int>,
-        writeInText: String?
+        writeInText: String?,
     ) {
         val session = _activeSession.value ?: return
         lastDesiredAttachMode = AttachMode.TAKEOVER
         sequenceCoordinator.execute(
             address = session.address,
             label = "提交问答 Q$questionIndex",
-            operations = listOf(
-                SequenceOperation.SubmitAskAnswer(
-                    questionIndex = questionIndex,
-                    selectedNumbers = selectedNumbers,
-                    writeInText = writeInText?.takeIf { it.isNotBlank() }
-                )
-            )
+            operations =
+                listOf(
+                    SequenceOperation.SubmitAskAnswer(
+                        questionIndex = questionIndex,
+                        selectedNumbers = selectedNumbers,
+                        writeInText = writeInText?.takeIf { it.isNotBlank() },
+                    ),
+                ),
         )
     }
 
-    fun navigateAgyAsk(direction: AskNavDirection, fromQuestionIndex: Int?) {
+    fun navigateAgyAsk(
+        direction: AskNavDirection,
+        fromQuestionIndex: Int?,
+    ) {
         val session = _activeSession.value ?: return
         lastDesiredAttachMode = AttachMode.TAKEOVER
         sequenceCoordinator.execute(
             address = session.address,
             label = direction.label,
-            operations = listOf(
-                SequenceOperation.NavigateAskQuestion(
-                    direction = direction,
-                    expectedFromQuestionIndex = fromQuestionIndex
-                )
-            )
+            operations =
+                listOf(
+                    SequenceOperation.NavigateAskQuestion(
+                        direction = direction,
+                        expectedFromQuestionIndex = fromQuestionIndex,
+                    ),
+                ),
         )
     }
 
@@ -2210,14 +2463,18 @@ class HerdrMainViewModel(
         sequenceCoordinator.execute(
             address = session.address,
             label = "切换模式 · ${targetMode.label}",
-            operations = listOf(
-                SequenceOperation.EnsureComposerReady,
-                SequenceOperation.CycleAgentModeTo(targetMode)
-            )
+            operations =
+                listOf(
+                    SequenceOperation.EnsureComposerReady,
+                    SequenceOperation.CycleAgentModeTo(targetMode),
+                ),
         )
     }
 
-    fun runAgySlashCommand(commandText: String, expectModal: AgySlashModalKind?) {
+    fun runAgySlashCommand(
+        commandText: String,
+        expectModal: AgySlashModalKind?,
+    ) {
         val trimmed = commandText.trim()
         if (trimmed.isBlank()) return
         if (trimmed.equals("/btw", ignoreCase = true) || trimmed.startsWith("/btw ", ignoreCase = true)) {
@@ -2236,10 +2493,11 @@ class HerdrMainViewModel(
         sequenceCoordinator.execute(
             address = session.address,
             label = "执行 $trimmed",
-            operations = listOf(
-                SequenceOperation.EnsureComposerReady,
-                SequenceOperation.SendSlashCommand(command = trimmed, expectModal = expectModal)
-            )
+            operations =
+                listOf(
+                    SequenceOperation.EnsureComposerReady,
+                    SequenceOperation.SendSlashCommand(command = trimmed, expectModal = expectModal),
+                ),
         )
         if (trimmed.equals("/clear", ignoreCase = true) || trimmed.equals("/new", ignoreCase = true)) {
             val targetAddr = session.address
@@ -2253,13 +2511,14 @@ class HerdrMainViewModel(
     fun syncTerminalTranscript(
         address: String,
         dialectHint: TerminalDialect? = null,
-        forceRelocate: Boolean = false
+        forceRelocate: Boolean = false,
     ) {
         if (_profile.value.host.startsWith("demo://")) return
         if (controller.connectionState.value !is ConnectionState.Connected) return
 
-        val summary = controller.terminals.value.firstOrNull { it.address == address }
-            ?: _activeTerminalSummary.value?.takeIf { it.address == address }
+        val summary =
+            controller.terminals.value.firstOrNull { it.address == address }
+                ?: _activeTerminalSummary.value?.takeIf { it.address == address }
         val agentKind = TranscriptAgentKind.fromAgentHint(summary?.agentApp, dialectHint?.name) ?: return
 
         val mutex = transcriptSyncMutexes[address] ?: transcriptSyncMutexes.computeIfAbsent(address) { Mutex() }
@@ -2291,7 +2550,7 @@ class HerdrMainViewModel(
     private suspend fun syncTerminalTranscriptOnce(
         address: String,
         agentKind: TranscriptAgentKind,
-        forceRelocate: Boolean
+        forceRelocate: Boolean,
     ) {
         if (controller.connectionState.value !is ConnectionState.Connected) return
 
@@ -2301,16 +2560,30 @@ class HerdrMainViewModel(
         }
 
         val nowMs = System.currentTimeMillis()
-        val detailForCheck = _activeTerminalSummary.value?.takeIf { it.address == address }
-            ?: controller.terminals.value.firstOrNull { it.address == address }
-        val normCwdForCheck = detailForCheck?.cwd?.trim()?.replace('\\', '/')?.trimEnd('/')?.lowercase().orEmpty()
-        val hasSameCwdSiblings = normCwdForCheck.isNotEmpty() && controller.terminals.value.count {
-            it.state == "live" && it.cwd.trim().replace('\\', '/').trimEnd('/').lowercase() == normCwdForCheck
-        } > 1
-        val needsUpgradeLocate = curState != null &&
-            curState.path.isNotBlank() &&
-            !curState.locatedWithScreenHints &&
-            hasSameCwdSiblings
+        val detailForCheck =
+            _activeTerminalSummary.value?.takeIf { it.address == address }
+                ?: controller.terminals.value.firstOrNull { it.address == address }
+        val normCwdForCheck =
+            detailForCheck
+                ?.cwd
+                ?.trim()
+                ?.replace('\\', '/')
+                ?.trimEnd('/')
+                ?.lowercase()
+                .orEmpty()
+        val hasSameCwdSiblings =
+            normCwdForCheck.isNotEmpty() && controller.terminals.value.count {
+                it.state == "live" && it.cwd
+                    .trim()
+                    .replace('\\', '/')
+                    .trimEnd('/')
+                    .lowercase() == normCwdForCheck
+            } > 1
+        val needsUpgradeLocate =
+            curState != null &&
+                curState.path.isNotBlank() &&
+                !curState.locatedWithScreenHints &&
+                hasSameCwdSiblings
         val needsLocate = forceRelocate || curState == null || curState.path.isBlank() || needsUpgradeLocate
         var switchedSession = false
         if (needsLocate) {
@@ -2318,39 +2591,58 @@ class HerdrMainViewModel(
             if (!forceRelocate && !needsUpgradeLocate && curState?.locateAttempted == true && nowMs - lastMissMs < 1_500L) {
                 return
             }
-            val cachedSummary = controller.terminals.value.firstOrNull { it.address == address }
-                ?: _activeTerminalSummary.value?.takeIf { it.address == address }
-            val detail = if (cachedSummary != null &&
-                cachedSummary.cwd.isNotBlank() &&
-                (cachedSummary.rootPid != null || cachedSummary.foregroundPid != null || agentKind != TranscriptAgentKind.CLAUDE)
-            ) {
-                cachedSummary
-            } else {
-                controller.getTerminalDetail(address).getOrNull() ?: cachedSummary ?: return
-            }
-            val detailNormCwd = detail.cwd.trim().replace('\\', '/').trimEnd('/').lowercase()
-            val siblingsCount = if (detailNormCwd.isEmpty()) 1 else controller.terminals.value.count {
-                it.state == "live" && it.cwd.trim().replace('\\', '/').trimEnd('/').lowercase() == detailNormCwd
-            }
-            val claimedPaths = _transcriptStatesByAddress.value.values
-                .filter { it.address != address && it.path.isNotBlank() }
-                .map { it.path }
-                .toSet()
-            val liveScreen = _activeSession.value
-                ?.takeIf { it.address == address }
-                ?.screenSnapshot
-                ?.value
-                ?.takeIf { it.isNotBlank() }
-                ?: if (siblingsCount > 1 || forceRelocate) controller.readTerminalPreview(address).getOrNull() else null
-            val hints = StructuredTerminalReader.extractLocateHints(
-                rawScreen = liveScreen,
-                summary = detail,
-                claimedPaths = claimedPaths
-            )
+            val cachedSummary =
+                controller.terminals.value.firstOrNull { it.address == address }
+                    ?: _activeTerminalSummary.value?.takeIf { it.address == address }
+            val detail =
+                if (cachedSummary != null &&
+                    cachedSummary.cwd.isNotBlank() &&
+                    (cachedSummary.rootPid != null || cachedSummary.foregroundPid != null || agentKind != TranscriptAgentKind.CLAUDE)
+                ) {
+                    cachedSummary
+                } else {
+                    controller.getTerminalDetail(address).getOrNull() ?: cachedSummary ?: return
+                }
+            val detailNormCwd =
+                detail.cwd
+                    .trim()
+                    .replace('\\', '/')
+                    .trimEnd('/')
+                    .lowercase()
+            val siblingsCount =
+                if (detailNormCwd.isEmpty()) {
+                    1
+                } else {
+                    controller.terminals.value.count {
+                        it.state == "live" && it.cwd
+                            .trim()
+                            .replace('\\', '/')
+                            .trimEnd('/')
+                            .lowercase() == detailNormCwd
+                    }
+                }
+            val claimedPaths =
+                _transcriptStatesByAddress.value.values
+                    .filter { it.address != address && it.path.isNotBlank() }
+                    .map { it.path }
+                    .toSet()
+            val liveScreen =
+                _activeSession.value
+                    ?.takeIf { it.address == address }
+                    ?.screenSnapshot
+                    ?.value
+                    ?.takeIf { it.isNotBlank() }
+                    ?: if (siblingsCount > 1 || forceRelocate) controller.readTerminalPreview(address).getOrNull() else null
+            val hints =
+                StructuredTerminalReader.extractLocateHints(
+                    rawScreen = liveScreen,
+                    summary = detail,
+                    claimedPaths = claimedPaths,
+                )
             val probePid = detail.rootPid ?: detail.foregroundPid
             Log.i(
                 "HerdrTranscript",
-                "locating($address, agent=$agentKind, pid=$probePid, cwd=${detail.cwd}, hints=${hints.userPrompts.size}u/${hints.assistantAnchors.size}a, siblings=$siblingsCount)"
+                "locating($address, agent=$agentKind, pid=$probePid, cwd=${detail.cwd}, hints=${hints.userPrompts.size}u/${hints.assistantAnchors.size}a, siblings=$siblingsCount)",
             )
             val locResult = controller.locateTranscript(agentKind, probePid, detail.cwd, hints)
             if (locResult.isFailure) {
@@ -2358,14 +2650,17 @@ class HerdrMainViewModel(
                 Log.w("HerdrTranscript", "locate($address, pid=$probePid) failed: ${err?.message}", err)
                 transcriptLocateRetryAtMs[address] = nowMs
                 _transcriptStatesByAddress.value = _transcriptStatesByAddress.value + (
-                    address to (curState ?: TerminalTranscriptUiState(
-                        address = address,
-                        agentKind = agentKind
-                    )).copy(
-                        locateAttempted = true,
-                        lastError = err?.message?.take(160) ?: "locate failed"
-                    )
-                    )
+                    address to
+                        (
+                            curState ?: TerminalTranscriptUiState(
+                                address = address,
+                                agentKind = agentKind,
+                            )
+                        ).copy(
+                            locateAttempted = true,
+                            lastError = err?.message?.take(160) ?: "locate failed",
+                        )
+                )
                 return
             }
             val loc = locResult.getOrNull()
@@ -2373,13 +2668,14 @@ class HerdrMainViewModel(
                 Log.i("HerdrTranscript", "locate($address, pid=$probePid) -> not found")
                 transcriptLocateRetryAtMs[address] = nowMs
                 _transcriptStatesByAddress.value = _transcriptStatesByAddress.value + (
-                    address to TerminalTranscriptUiState(
-                        address = address,
-                        agentKind = agentKind,
-                        locateAttempted = true,
-                        lastError = null
-                    )
-                    )
+                    address to
+                        TerminalTranscriptUiState(
+                            address = address,
+                            agentKind = agentKind,
+                            locateAttempted = true,
+                            lastError = null,
+                        )
+                )
                 return
             }
             transcriptLocateRetryAtMs.remove(address)
@@ -2388,28 +2684,29 @@ class HerdrMainViewModel(
             if (!sameSession || needsUpgradeLocate) {
                 Log.i(
                     "HerdrTranscript",
-                    "located($address) -> ${loc.sessionId} (${loc.fileSize} bytes, same=$sameSession, withHints=${hints.hasContentAnchors})"
+                    "located($address) -> ${loc.sessionId} (${loc.fileSize} bytes, same=$sameSession, withHints=${hints.hasContentAnchors})",
                 )
             }
-            curState = if (sameSession && !forceRelocate) {
-                curState!!.copy(
-                    locateAttempted = true,
-                    fileSize = loc.fileSize,
-                    locatedWithScreenHints = curState.locatedWithScreenHints || hints.hasContentAnchors,
-                    lastError = null
-                )
-            } else {
-                TerminalTranscriptUiState(
-                    address = address,
-                    agentKind = loc.agentKind,
-                    sessionId = loc.sessionId,
-                    path = loc.path,
-                    fileSize = loc.fileSize,
-                    locateAttempted = true,
-                    locatedWithScreenHints = hints.hasContentAnchors,
-                    lastError = null
-                )
-            }
+            curState =
+                if (sameSession && !forceRelocate) {
+                    curState!!.copy(
+                        locateAttempted = true,
+                        fileSize = loc.fileSize,
+                        locatedWithScreenHints = curState.locatedWithScreenHints || hints.hasContentAnchors,
+                        lastError = null,
+                    )
+                } else {
+                    TerminalTranscriptUiState(
+                        address = address,
+                        agentKind = loc.agentKind,
+                        sessionId = loc.sessionId,
+                        path = loc.path,
+                        fileSize = loc.fileSize,
+                        locateAttempted = true,
+                        locatedWithScreenHints = hints.hasContentAnchors,
+                        lastError = null,
+                    )
+                }
             _transcriptStatesByAddress.value = _transcriptStatesByAddress.value + (address to curState)
         }
 
@@ -2420,57 +2717,63 @@ class HerdrMainViewModel(
         }
 
         val isInitialTail = activeState.tailOffset == 0L
-        val chunk = controller.readTranscriptTail(
-            agentKind = activeState.agentKind,
-            path = activeState.path,
-            offset = activeState.tailOffset,
-            windowBytes = if (isInitialTail) INITIAL_FIRST_PAINT_WINDOW_BYTES else RemoteTranscriptSidecar.DEFAULT_WINDOW_BYTES,
-            minInitialTurns = if (isInitialTail) 0 else RemoteTranscriptSidecar.MIN_INITIAL_USER_TURNS
-        ).getOrElse { err ->
-            Log.w("HerdrTranscript", "tail($address) failed: ${err.message}", err)
-            _transcriptStatesByAddress.value = _transcriptStatesByAddress.value + (
-                address to activeState.copy(lastError = err.message?.take(160) ?: "tail failed")
-                )
-            return
-        }
+        val chunk =
+            controller
+                .readTranscriptTail(
+                    agentKind = activeState.agentKind,
+                    path = activeState.path,
+                    offset = activeState.tailOffset,
+                    windowBytes = if (isInitialTail) INITIAL_FIRST_PAINT_WINDOW_BYTES else RemoteTranscriptSidecar.DEFAULT_WINDOW_BYTES,
+                    minInitialTurns = if (isInitialTail) 0 else RemoteTranscriptSidecar.MIN_INITIAL_USER_TURNS,
+                ).getOrElse { err ->
+                    Log.w("HerdrTranscript", "tail($address) failed: ${err.message}", err)
+                    _transcriptStatesByAddress.value = _transcriptStatesByAddress.value + (
+                        address to activeState.copy(lastError = err.message?.take(160) ?: "tail failed")
+                    )
+                    return
+                }
 
         val prev = _transcriptStatesByAddress.value[address] ?: activeState
         val isInitialRead = prev.tailOffset == 0L || chunk.resetRequired
-        val mergedEvents = if (isInitialRead) {
-            chunk.events
-        } else if (chunk.events.isEmpty()) {
-            prev.events
-        } else {
-            mergeTranscriptEvents(prev.events, chunk.events)
-        }
+        val mergedEvents =
+            if (isInitialRead) {
+                chunk.events
+            } else if (chunk.events.isEmpty()) {
+                prev.events
+            } else {
+                mergeTranscriptEvents(prev.events, chunk.events)
+            }
         if (isInitialRead || chunk.events.isNotEmpty()) {
             val tag = if (isInitialRead) "firstPaint" else "tailed"
             Log.i(
                 "HerdrTranscript",
-                "$tag($address) -> +${chunk.events.size} events, total=${mergedEvents.size}, offset=${chunk.startOffset}..${chunk.nextOffset}"
+                "$tag($address) -> +${chunk.events.size} events, total=${mergedEvents.size}, offset=${chunk.startOffset}..${chunk.nextOffset}",
             )
         }
-        val nextHead = when {
-            isInitialRead -> chunk.startOffset
-            prev.headOffset == 0L && chunk.startOffset > 0L -> chunk.startOffset
-            else -> prev.headOffset
-        }
-        val nextHasEarlier = when {
-            isInitialRead -> chunk.hasEarlier
-            else -> prev.hasEarlier || nextHead > 0L
-        }
+        val nextHead =
+            when {
+                isInitialRead -> chunk.startOffset
+                prev.headOffset == 0L && chunk.startOffset > 0L -> chunk.startOffset
+                else -> prev.headOffset
+            }
+        val nextHasEarlier =
+            when {
+                isInitialRead -> chunk.hasEarlier
+                else -> prev.hasEarlier || nextHead > 0L
+            }
         val latestModel = findLatestModel(mergedEvents) ?: prev.activeModel
 
-        val updated = prev.copy(
-            headOffset = nextHead,
-            tailOffset = chunk.nextOffset,
-            fileSize = chunk.fileSize,
-            hasEarlier = nextHasEarlier,
-            events = mergedEvents,
-            activeModel = latestModel,
-            stepOutputs = if (chunk.resetRequired) emptyMap() else prev.stepOutputs,
-            lastError = null
-        )
+        val updated =
+            prev.copy(
+                headOffset = nextHead,
+                tailOffset = chunk.nextOffset,
+                fileSize = chunk.fileSize,
+                hasEarlier = nextHasEarlier,
+                events = mergedEvents,
+                activeModel = latestModel,
+                stepOutputs = if (chunk.resetRequired) emptyMap() else prev.stepOutputs,
+                lastError = null,
+            )
         _transcriptStatesByAddress.value = _transcriptStatesByAddress.value + (address to updated)
 
         if (isInitialRead &&
@@ -2481,7 +2784,7 @@ class HerdrMainViewModel(
             scheduleInitialTranscriptBackfill(
                 address = address,
                 sessionId = updated.sessionId,
-                path = updated.path
+                path = updated.path,
             )
         }
     }
@@ -2489,123 +2792,140 @@ class HerdrMainViewModel(
     private fun scheduleInitialTranscriptBackfill(
         address: String,
         sessionId: String,
-        path: String
+        path: String,
     ) {
         transcriptBackfillJobs.remove(address)?.cancel()
-        transcriptBackfillJobs[address] = viewModelScope.launch(Dispatchers.IO) {
-            val startState = _transcriptStatesByAddress.value[address] ?: return@launch
-            if (startState.sessionId != sessionId ||
-                startState.path != path ||
-                !startState.hasEarlier ||
-                startState.headOffset <= 0L
-            ) {
-                return@launch
-            }
-            val mutex = transcriptSyncMutexes[address]
-                ?: transcriptSyncMutexes.computeIfAbsent(address) { Mutex() }
-            val initialTurns = startState.events.count { it is TranscriptRawEvent.UserMessage }
-            var headCursor = startState.headOffset
-            var stillHasEarlier = startState.hasEarlier
-            var accHeadEvents = emptyList<TranscriptRawEvent>()
-            var rounds = 0
-
-            while (rounds < 6 && isActive && stillHasEarlier && headCursor > 0L) {
-                if (controller.connectionState.value !is ConnectionState.Connected) break
-                val liveCheck = _transcriptStatesByAddress.value[address] ?: break
-                if (liveCheck.sessionId != sessionId || liveCheck.path != path) break
-                if (initialTurns + accHeadEvents.count { it is TranscriptRawEvent.UserMessage } >= RemoteTranscriptSidecar.MIN_INITIAL_USER_TURNS) {
-                    break
+        transcriptBackfillJobs[address] =
+            viewModelScope.launch(Dispatchers.IO) {
+                val startState = _transcriptStatesByAddress.value[address] ?: return@launch
+                if (startState.sessionId != sessionId ||
+                    startState.path != path ||
+                    !startState.hasEarlier ||
+                    startState.headOffset <= 0L
+                ) {
+                    return@launch
                 }
-                rounds++
-                val headChunk = controller.readTranscriptHead(
-                    agentKind = startState.agentKind,
-                    path = path,
-                    beforeOffset = headCursor,
-                    windowBytes = INITIAL_BACKFILL_STEP_BYTES
-                ).getOrElse { err ->
-                    Log.w("HerdrTranscript", "backfill($address) failed: ${err.message}")
-                    break
-                }
-                accHeadEvents = mergeTranscriptEvents(headChunk.events, accHeadEvents)
-                headCursor = minOf(headCursor, headChunk.startOffset)
-                stillHasEarlier = headChunk.hasEarlier && headCursor > 0L
-            }
+                val mutex =
+                    transcriptSyncMutexes[address]
+                        ?: transcriptSyncMutexes.computeIfAbsent(address) { Mutex() }
+                val initialTurns = startState.events.count { it is TranscriptRawEvent.UserMessage }
+                var headCursor = startState.headOffset
+                var stillHasEarlier = startState.hasEarlier
+                var accHeadEvents = emptyList<TranscriptRawEvent>()
+                var rounds = 0
 
-            if (accHeadEvents.isEmpty() || !isActive) return@launch
-            mutex.withLock {
-                val latest = _transcriptStatesByAddress.value[address] ?: return@withLock
-                if (latest.sessionId != sessionId || latest.path != path) return@withLock
-                val merged = mergeTranscriptEvents(accHeadEvents, latest.events)
-                val nextHead = minOf(latest.headOffset, headCursor)
-                val finalHasEarlier = stillHasEarlier && nextHead > 0L
-                _transcriptStatesByAddress.value = _transcriptStatesByAddress.value + (
-                    address to latest.copy(
-                        headOffset = nextHead,
-                        hasEarlier = finalHasEarlier,
-                        events = merged,
-                        activeModel = latest.activeModel ?: findLatestModel(merged)
+                while (rounds < 6 && isActive && stillHasEarlier && headCursor > 0L) {
+                    if (controller.connectionState.value !is ConnectionState.Connected) break
+                    val liveCheck = _transcriptStatesByAddress.value[address] ?: break
+                    if (liveCheck.sessionId != sessionId || liveCheck.path != path) break
+                    if (initialTurns + accHeadEvents.count { it is TranscriptRawEvent.UserMessage } >=
+                        RemoteTranscriptSidecar.MIN_INITIAL_USER_TURNS
+                    ) {
+                        break
+                    }
+                    rounds++
+                    val headChunk =
+                        controller
+                            .readTranscriptHead(
+                                agentKind = startState.agentKind,
+                                path = path,
+                                beforeOffset = headCursor,
+                                windowBytes = INITIAL_BACKFILL_STEP_BYTES,
+                            ).getOrElse { err ->
+                                Log.w("HerdrTranscript", "backfill($address) failed: ${err.message}")
+                                break
+                            }
+                    accHeadEvents = mergeTranscriptEvents(headChunk.events, accHeadEvents)
+                    headCursor = minOf(headCursor, headChunk.startOffset)
+                    stillHasEarlier = headChunk.hasEarlier && headCursor > 0L
+                }
+
+                if (accHeadEvents.isEmpty() || !isActive) return@launch
+                mutex.withLock {
+                    val latest = _transcriptStatesByAddress.value[address] ?: return@withLock
+                    if (latest.sessionId != sessionId || latest.path != path) return@withLock
+                    val merged = mergeTranscriptEvents(accHeadEvents, latest.events)
+                    val nextHead = minOf(latest.headOffset, headCursor)
+                    val finalHasEarlier = stillHasEarlier && nextHead > 0L
+                    _transcriptStatesByAddress.value = _transcriptStatesByAddress.value + (
+                        address to
+                            latest.copy(
+                                headOffset = nextHead,
+                                hasEarlier = finalHasEarlier,
+                                events = merged,
+                                activeModel = latest.activeModel ?: findLatestModel(merged),
+                            )
                     )
+                    val userTurns = merged.count { it is TranscriptRawEvent.UserMessage }
+                    Log.i(
+                        "HerdrTranscript",
+                        "backfilled($address, rounds=$rounds) -> total=${merged.size}, turns=$userTurns, headOffset=$nextHead",
                     )
-                val userTurns = merged.count { it is TranscriptRawEvent.UserMessage }
-                Log.i(
-                    "HerdrTranscript",
-                    "backfilled($address, rounds=$rounds) -> total=${merged.size}, turns=$userTurns, headOffset=$nextHead"
-                )
+                }
             }
-        }
     }
 
     fun loadEarlierTranscriptTurns(address: String) {
         val mutex = transcriptSyncMutexes.computeIfAbsent(address) { Mutex() }
         viewModelScope.launch(Dispatchers.IO) {
-            val snapshot = mutex.withLock {
-                val current = _transcriptStatesByAddress.value[address] ?: return@withLock null
-                if (!current.hasEarlier || current.isLoadingEarlier || current.path.isBlank() || current.headOffset <= 0L) {
-                    return@withLock null
-                }
-                _transcriptStatesByAddress.value = _transcriptStatesByAddress.value + (
-                    address to current.copy(isLoadingEarlier = true)
+            val snapshot =
+                mutex.withLock {
+                    val current = _transcriptStatesByAddress.value[address] ?: return@withLock null
+                    if (!current.hasEarlier || current.isLoadingEarlier || current.path.isBlank() || current.headOffset <= 0L) {
+                        return@withLock null
+                    }
+                    _transcriptStatesByAddress.value = _transcriptStatesByAddress.value + (
+                        address to current.copy(isLoadingEarlier = true)
                     )
-                current
-            } ?: return@launch
+                    current
+                } ?: return@launch
 
-            val res = controller.readTranscriptHead(
-                agentKind = snapshot.agentKind,
-                path = snapshot.path,
-                beforeOffset = snapshot.headOffset
-            )
+            val res =
+                controller.readTranscriptHead(
+                    agentKind = snapshot.agentKind,
+                    path = snapshot.path,
+                    beforeOffset = snapshot.headOffset,
+                )
             mutex.withLock {
                 val latest = _transcriptStatesByAddress.value[address] ?: return@withLock
                 if (latest.sessionId != snapshot.sessionId || latest.path != snapshot.path) {
                     return@withLock
                 }
-                res.onSuccess { chunk ->
-                    val merged = mergeTranscriptEvents(chunk.events, latest.events)
-                    val nextHead = minOf(latest.headOffset, chunk.startOffset)
-                    _transcriptStatesByAddress.value = _transcriptStatesByAddress.value + (
-                        address to latest.copy(
-                            headOffset = nextHead,
-                            hasEarlier = chunk.hasEarlier && nextHead > 0L,
-                            isLoadingEarlier = false,
-                            events = merged,
-                            activeModel = latest.activeModel ?: findLatestModel(merged)
+                res
+                    .onSuccess { chunk ->
+                        val merged = mergeTranscriptEvents(chunk.events, latest.events)
+                        val nextHead = minOf(latest.headOffset, chunk.startOffset)
+                        _transcriptStatesByAddress.value = _transcriptStatesByAddress.value + (
+                            address to
+                                latest.copy(
+                                    headOffset = nextHead,
+                                    hasEarlier = chunk.hasEarlier && nextHead > 0L,
+                                    isLoadingEarlier = false,
+                                    events = merged,
+                                    activeModel = latest.activeModel ?: findLatestModel(merged),
+                                )
                         )
+                    }.onFailure { err ->
+                        _transcriptStatesByAddress.value = _transcriptStatesByAddress.value + (
+                            address to latest.copy(isLoadingEarlier = false)
                         )
-                }.onFailure { err ->
-                    _transcriptStatesByAddress.value = _transcriptStatesByAddress.value + (
-                        address to latest.copy(isLoadingEarlier = false)
-                        )
-                    _toastBanner.value = "加载更早轮次失败：${err.message}"
-                }
+                        postToast("加载更早轮次失败：${err.message}", HerdrToastLevel.ERROR)
+                    }
             }
         }
     }
 
-    internal fun setTranscriptStateForTest(address: String, state: TerminalTranscriptUiState) {
+    internal fun setTranscriptStateForTest(
+        address: String,
+        state: TerminalTranscriptUiState,
+    ) {
         _transcriptStatesByAddress.value = _transcriptStatesByAddress.value + (address to state)
     }
 
-    fun loadTranscriptStepOutput(address: String, stepIndex: Int) {
+    fun loadTranscriptStepOutput(
+        address: String,
+        stepIndex: Int,
+    ) {
         if (stepIndex < 0) return
         val current = _transcriptStatesByAddress.value[address] ?: return
         if (current.path.isBlank()) return
@@ -2613,30 +2933,32 @@ class HerdrMainViewModel(
 
         _transcriptStatesByAddress.value = _transcriptStatesByAddress.value + (
             address to current.copy(loadingSteps = current.loadingSteps + stepIndex)
-            )
+        )
         viewModelScope.launch(Dispatchers.IO) {
             val res = controller.readTranscriptStepOutput(current.agentKind, current.path, stepIndex)
             val latest = _transcriptStatesByAddress.value[address] ?: return@launch
-            res.onSuccess { text ->
-                val display = text.ifBlank { "(该步骤无文本输出)" }
-                _transcriptStatesByAddress.value = _transcriptStatesByAddress.value + (
-                    address to latest.copy(
-                        loadingSteps = latest.loadingSteps - stepIndex,
-                        stepOutputs = latest.stepOutputs + (stepIndex to display)
+            res
+                .onSuccess { text ->
+                    val display = text.ifBlank { "(该步骤无文本输出)" }
+                    _transcriptStatesByAddress.value = _transcriptStatesByAddress.value + (
+                        address to
+                            latest.copy(
+                                loadingSteps = latest.loadingSteps - stepIndex,
+                                stepOutputs = latest.stepOutputs + (stepIndex to display),
+                            )
                     )
+                }.onFailure { err ->
+                    _transcriptStatesByAddress.value = _transcriptStatesByAddress.value + (
+                        address to latest.copy(loadingSteps = latest.loadingSteps - stepIndex)
                     )
-            }.onFailure { err ->
-                _transcriptStatesByAddress.value = _transcriptStatesByAddress.value + (
-                    address to latest.copy(loadingSteps = latest.loadingSteps - stepIndex)
-                    )
-                _toastBanner.value = "读取步骤 #$stepIndex 输出失败：${err.message}"
-            }
+                    postToast("读取步骤 #$stepIndex 输出失败：${err.message}", HerdrToastLevel.ERROR)
+                }
         }
     }
 
     private fun mergeTranscriptEvents(
         base: List<TranscriptRawEvent>,
-        added: List<TranscriptRawEvent>
+        added: List<TranscriptRawEvent>,
     ): List<TranscriptRawEvent> {
         if (base.isEmpty()) return added
         if (added.isEmpty()) return base
@@ -2660,14 +2982,18 @@ class HerdrMainViewModel(
         return null
     }
 
-    fun syncLiveBtwCard(address: String, liveCard: AgyBtwCardState?) {
+    fun syncLiveBtwCard(
+        address: String,
+        liveCard: AgyBtwCardState?,
+    ) {
         val currentMap = _btwHistoryByAddress.value
         val existing = currentMap[address].orEmpty()
         if (liveCard == null) {
             if (existing.any { it.isRunning }) {
-                val settled = existing.map {
-                    if (it.isRunning) it.copy(isRunning = false, statusSummary = it.statusSummary.ifBlank { "已结束" }) else it
-                }
+                val settled =
+                    existing.map {
+                        if (it.isRunning) it.copy(isRunning = false, statusSummary = it.statusSummary.ifBlank { "已结束" }) else it
+                    }
                 _btwHistoryByAddress.value = currentMap + (address to settled)
             }
             return
@@ -2675,32 +3001,35 @@ class HerdrMainViewModel(
         if (_viewingBtwHistoryAddress.value == address) {
             _viewingBtwHistoryAddress.value = null
         }
-        val liveTurns = liveCard.turns.ifEmpty {
-            listOf(
-                AgyBtwTurn(
-                    question = liveCard.question,
-                    isRunning = liveCard.isRunning,
-                    statusSummary = liveCard.statusSummary,
-                    toolSteps = liveCard.toolSteps,
-                    answerText = liveCard.answerText,
-                    isError = liveCard.isError
+        val liveTurns =
+            liveCard.turns.ifEmpty {
+                listOf(
+                    AgyBtwTurn(
+                        question = liveCard.question,
+                        isRunning = liveCard.isRunning,
+                        statusSummary = liveCard.statusSummary,
+                        toolSteps = liveCard.toolSteps,
+                        answerText = liveCard.answerText,
+                        isError = liveCard.isError,
+                    ),
                 )
-            )
-        }
+            }
         val merged = existing.toMutableList()
         val tailSearchFloor = (merged.size - liveTurns.size.coerceAtLeast(1) - 1).coerceAtLeast(0)
         for (turn in liveTurns) {
             val normQ = turn.question.trim()
-            val matchIdx = (merged.lastIndex downTo tailSearchFloor).firstOrNull { idx ->
-                merged[idx].question.trim().equals(normQ, ignoreCase = true)
-            }
+            val matchIdx =
+                (merged.lastIndex downTo tailSearchFloor).firstOrNull { idx ->
+                    merged[idx].question.trim().equals(normQ, ignoreCase = true)
+                }
             if (matchIdx != null) {
                 val prev = merged[matchIdx]
-                merged[matchIdx] = turn.copy(
-                    statusSummary = turn.statusSummary.ifBlank { prev.statusSummary },
-                    toolSteps = if (turn.toolSteps.isNotEmpty()) turn.toolSteps else prev.toolSteps,
-                    answerText = if (turn.answerText.isNotBlank() || turn.isRunning) turn.answerText else prev.answerText
-                )
+                merged[matchIdx] =
+                    turn.copy(
+                        statusSummary = turn.statusSummary.ifBlank { prev.statusSummary },
+                        toolSteps = if (turn.toolSteps.isNotEmpty()) turn.toolSteps else prev.toolSteps,
+                        answerText = if (turn.answerText.isNotBlank() || turn.isRunning) turn.answerText else prev.answerText,
+                    )
             } else {
                 merged.add(turn)
             }
@@ -2719,7 +3048,7 @@ class HerdrMainViewModel(
     fun sendBtwQuestion(question: String) {
         val cleanQuestion = question.trim()
         if (cleanQuestion.isEmpty()) {
-            _toastBanner.value = "请输入 /btw 问题内容"
+            postToast("请输入 /btw 问题内容", HerdrToastLevel.WARNING)
             return
         }
         val session = _activeSession.value ?: return
@@ -2729,25 +3058,26 @@ class HerdrMainViewModel(
         lastDesiredAttachMode = AttachMode.TAKEOVER
         val liveBtw = AgyInteractiveParser.inspectRaw(session.screenSnapshot.value).activeBtwCard
         val sameQuestionActive = liveBtw != null && liveBtw.question.trim().equals(cleanQuestion, ignoreCase = true)
-        val ops = buildList {
-            add(SequenceOperation.EnsureComposerReady)
-            if (sameQuestionActive) {
-                add(SequenceOperation.DismissBtwCard)
-                add(SequenceOperation.SendBtwQuestion(cleanQuestion))
-            } else {
-                add(
-                    SequenceOperation.SendBtwQuestion(
-                        question = cleanQuestion,
-                        previousQuestion = liveBtw?.question,
-                        previousTurnCount = liveBtw?.turns?.size ?: 0
+        val ops =
+            buildList {
+                add(SequenceOperation.EnsureComposerReady)
+                if (sameQuestionActive) {
+                    add(SequenceOperation.DismissBtwCard)
+                    add(SequenceOperation.SendBtwQuestion(cleanQuestion))
+                } else {
+                    add(
+                        SequenceOperation.SendBtwQuestion(
+                            question = cleanQuestion,
+                            previousQuestion = liveBtw?.question,
+                            previousTurnCount = liveBtw?.turns?.size ?: 0,
+                        ),
                     )
-                )
+                }
             }
-        }
         sequenceCoordinator.execute(
             address = session.address,
             label = "旁路快问 /btw",
-            operations = ops
+            operations = ops,
         )
     }
 
@@ -2762,7 +3092,7 @@ class HerdrMainViewModel(
         sequenceCoordinator.execute(
             address = session.address,
             label = "关闭旁路快问",
-            operations = listOf(SequenceOperation.DismissBtwCard)
+            operations = listOf(SequenceOperation.DismissBtwCard),
         )
     }
 
@@ -2774,21 +3104,22 @@ class HerdrMainViewModel(
         expectedKind: AgySlashModalKind,
         targetIndex: Int,
         confirmWithEnter: Boolean,
-        titleHint: String?
+        titleHint: String?,
     ) {
         val session = _activeSession.value ?: return
         lastDesiredAttachMode = AttachMode.TAKEOVER
         sequenceCoordinator.execute(
             address = session.address,
             label = titleHint?.let { "选择 $it" } ?: "选择面板项 #${targetIndex + 1}",
-            operations = listOf(
-                SequenceOperation.ModalSelectItem(
-                    expectedKind = expectedKind,
-                    targetIndex = targetIndex,
-                    confirmWithEnter = confirmWithEnter,
-                    targetTitleHint = titleHint
-                )
-            )
+            operations =
+                listOf(
+                    SequenceOperation.ModalSelectItem(
+                        expectedKind = expectedKind,
+                        targetIndex = targetIndex,
+                        confirmWithEnter = confirmWithEnter,
+                        targetTitleHint = titleHint,
+                    ),
+                ),
         )
     }
 
@@ -2796,61 +3127,75 @@ class HerdrMainViewModel(
         expectedKind: AgySlashModalKind,
         targetIndex: Int,
         moveRight: Boolean,
-        labelHint: String?
+        labelHint: String?,
     ) {
         val session = _activeSession.value ?: return
         lastDesiredAttachMode = AttachMode.TAKEOVER
         sequenceCoordinator.execute(
             address = session.address,
             label = labelHint?.let { "调整 $it" } ?: "调整面板设置",
-            operations = listOf(
-                SequenceOperation.ModalStepItemValue(
-                    expectedKind = expectedKind,
-                    targetIndex = targetIndex,
-                    moveRight = moveRight,
-                    itemLabelHint = labelHint
-                )
-            )
+            operations =
+                listOf(
+                    SequenceOperation.ModalStepItemValue(
+                        expectedKind = expectedKind,
+                        targetIndex = targetIndex,
+                        moveRight = moveRight,
+                        itemLabelHint = labelHint,
+                    ),
+                ),
         )
     }
 
-    fun switchAgyModalTab(expectedKind: AgySlashModalKind, forward: Boolean) {
+    fun switchAgyModalTab(
+        expectedKind: AgySlashModalKind,
+        forward: Boolean,
+    ) {
         val session = _activeSession.value ?: return
         lastDesiredAttachMode = AttachMode.TAKEOVER
         sequenceCoordinator.execute(
             address = session.address,
             label = if (forward) "下一分页" else "上一分页",
-            operations = listOf(
-                SequenceOperation.ModalSwitchTab(expectedKind = expectedKind, forward = forward)
-            )
+            operations =
+                listOf(
+                    SequenceOperation.ModalSwitchTab(expectedKind = expectedKind, forward = forward),
+                ),
         )
     }
 
-    fun filterAgyModal(expectedKind: AgySlashModalKind, query: String) {
+    fun filterAgyModal(
+        expectedKind: AgySlashModalKind,
+        query: String,
+    ) {
         val session = _activeSession.value ?: return
         lastDesiredAttachMode = AttachMode.TAKEOVER
         sequenceCoordinator.execute(
             address = session.address,
             label = "筛选 ${query.trim()}",
-            operations = listOf(
-                SequenceOperation.ModalFilterText(expectedKind = expectedKind, query = query)
-            )
+            operations =
+                listOf(
+                    SequenceOperation.ModalFilterText(expectedKind = expectedKind, query = query),
+                ),
         )
     }
 
-    fun sendAgyModalKey(expectedKind: AgySlashModalKind, keyOrText: String, isSpecialKey: Boolean) {
+    fun sendAgyModalKey(
+        expectedKind: AgySlashModalKind,
+        keyOrText: String,
+        isSpecialKey: Boolean,
+    ) {
         val session = _activeSession.value ?: return
         lastDesiredAttachMode = AttachMode.TAKEOVER
         sequenceCoordinator.execute(
             address = session.address,
             label = "操作 $keyOrText",
-            operations = listOf(
-                SequenceOperation.ModalRawKey(
-                    expectedKind = expectedKind,
-                    keyOrText = keyOrText,
-                    isSpecialKey = isSpecialKey
-                )
-            )
+            operations =
+                listOf(
+                    SequenceOperation.ModalRawKey(
+                        expectedKind = expectedKind,
+                        keyOrText = keyOrText,
+                        isSpecialKey = isSpecialKey,
+                    ),
+                ),
         )
     }
 
@@ -2860,7 +3205,7 @@ class HerdrMainViewModel(
         sequenceCoordinator.execute(
             address = session.address,
             label = "退出当前面板",
-            operations = listOf(SequenceOperation.CloseSlashModal)
+            operations = listOf(SequenceOperation.CloseSlashModal),
         )
     }
 
@@ -2875,7 +3220,7 @@ class HerdrMainViewModel(
                 runCatching { session.setMode(AttachMode.TAKEOVER) }
             }
             session.sendSpecialKey(keyName).onFailure { err ->
-                _toastBanner.value = err.message ?: "按键发送被拒绝"
+                postToast(err.message ?: "按键发送被拒绝", HerdrToastLevel.ERROR)
             }
         }
     }
@@ -2886,7 +3231,7 @@ class HerdrMainViewModel(
         if (lastInterruptTargetAddress != session.address || now - lastInterruptTapMs > 2500L) {
             lastInterruptTargetAddress = session.address
             lastInterruptTapMs = now
-            _toastBanner.value = "再按一次 CTRL+C 确认中断 ${session.address}"
+            postToast("再按一次 CTRL+C 确认中断 ${session.address}", HerdrToastLevel.WARNING)
             return
         }
         lastInterruptTapMs = 0L
@@ -2894,68 +3239,79 @@ class HerdrMainViewModel(
             if (session.mode.value == AttachMode.OBSERVE) {
                 runCatching { session.setMode(AttachMode.TAKEOVER) }
             }
-            session.interrupt()
-                .onSuccess { _toastBanner.value = "已向 ${session.address} 发送中断指令" }
-                .onFailure { _toastBanner.value = "中断失败：${it.message}" }
+            session
+                .interrupt()
+                .onSuccess { postToast("已向 ${session.address} 发送中断指令", HerdrToastLevel.SUCCESS) }
+                .onFailure { postToast("中断失败：${it.message}", HerdrToastLevel.ERROR) }
         }
     }
 
-    private fun rankOf(word: AgentStateWord): Int = when (word) {
-        AgentStateWord.BLOCKED, AgentStateWord.ERROR -> 4
-        AgentStateWord.DONE -> 3
-        AgentStateWord.WORKING -> 2
-        AgentStateWord.IDLE -> 1
-        AgentStateWord.NONE -> 0
-    }
+    private fun rankOf(word: AgentStateWord): Int =
+        when (word) {
+            AgentStateWord.BLOCKED, AgentStateWord.ERROR -> 4
+            AgentStateWord.DONE -> 3
+            AgentStateWord.WORKING -> 2
+            AgentStateWord.IDLE -> 1
+            AgentStateWord.NONE -> 0
+        }
 
     private fun matchesStatusFilter(
         summary: TerminalSummary,
         filter: AgentStateWord,
-        acknowledgedDoneTurns: Map<String, Int>
+        acknowledgedDoneTurns: Map<String, Int>,
     ): Boolean = matchesFleetStatusFilter(summary, filter, acknowledgedDoneTurns)
 
     private fun buildAgentTree(
         allTerminals: List<TerminalSummary>,
         filter: AgentStateWord?,
-        acknowledgedDoneTurns: Map<String, Int>
+        acknowledgedDoneTurns: Map<String, Int>,
     ): List<AgentTreeNode> {
         val liveTerminals = allTerminals.filter { it.state == "live" }
         val byAddress = liveTerminals.associateBy { it.address }
 
-        fun collectSubtree(parentAddress: String, lead: List<String>, depth: Int): List<AgentTreeNode> {
+        fun collectSubtree(
+            parentAddress: String,
+            lead: List<String>,
+            depth: Int,
+        ): List<AgentTreeNode> {
             val children = liveTerminals.filter { it.parent == parentAddress }
             return children.flatMapIndexed { index, child ->
                 val isLast = index == children.lastIndex
                 val connector = if (isLast) "└" else "├"
-                val node = AgentTreeNode(
-                    summary = child,
-                    treeConnectors = lead + connector,
-                    depth = depth,
-                    effectiveUrgencyRank = rankOf(child.agentStatus)
-                )
+                val node =
+                    AgentTreeNode(
+                        summary = child,
+                        treeConnectors = lead + connector,
+                        depth = depth,
+                        effectiveUrgencyRank = rankOf(child.agentStatus),
+                    )
                 val nextLead = lead + if (isLast) " " else "│"
                 listOf(node) + collectSubtree(child.address, nextLead, depth + 1)
             }
         }
 
         val roots = liveTerminals.filter { it.parent == null || it.parent !in byAddress }
-        val rootGroups = roots.map { root ->
-            val kids = collectSubtree(root.address, emptyList(), 1)
-            val maxUrgency = maxOf(
-                rankOf(root.agentStatus),
-                kids.maxOfOrNull { it.effectiveUrgencyRank } ?: 0
-            )
-            val rootNode = AgentTreeNode(
-                summary = root,
-                treeConnectors = emptyList(),
-                depth = 0,
-                effectiveUrgencyRank = maxUrgency
-            )
-            listOf(rootNode) + kids
-        }.sortedWith(
-            compareByDescending<List<AgentTreeNode>> { it.first().effectiveUrgencyRank }
-                .thenByDescending { it.first().summary.turn }
-        )
+        val rootGroups =
+            roots
+                .map { root ->
+                    val kids = collectSubtree(root.address, emptyList(), 1)
+                    val maxUrgency =
+                        maxOf(
+                            rankOf(root.agentStatus),
+                            kids.maxOfOrNull { it.effectiveUrgencyRank } ?: 0,
+                        )
+                    val rootNode =
+                        AgentTreeNode(
+                            summary = root,
+                            treeConnectors = emptyList(),
+                            depth = 0,
+                            effectiveUrgencyRank = maxUrgency,
+                        )
+                    listOf(rootNode) + kids
+                }.sortedWith(
+                    compareByDescending<List<AgentTreeNode>> { it.first().effectiveUrgencyRank }
+                        .thenByDescending { it.first().summary.turn },
+                )
 
         val flattened = rootGroups.flatten()
         if (filter == null) return flattened
