@@ -27,22 +27,20 @@ import dev.herdr.android.connection.ZeroTierOverlayState
 import dev.herdr.android.connection.ZeroTierOverlayTransport
 import dev.herdr.android.protocol.AgentStateWord
 import dev.herdr.android.protocol.AttachMode
-import dev.herdr.android.protocol.MachineSummary
 import dev.herdr.android.protocol.TerminalSession
 import dev.herdr.android.protocol.TerminalSummary
 import dev.herdr.android.protocol.TranscriptAgentKind
-import dev.herdr.android.protocol.TranscriptLocateHints
 import dev.herdr.android.protocol.TranscriptRawEvent
 import dev.herdr.android.security.HerdrSecretStore
 import dev.herdr.android.security.SecretStore
 import dev.herdr.android.service.HerdrKeepAliveCoordinator
-import dev.herdr.android.ui.fleet.countFleetInboxBuckets
 import dev.herdr.android.ui.fleet.matchesFleetStatusFilter
 import dev.herdr.android.ui.terminal.QuickReplyAction
 import dev.herdr.android.ui.terminal.StructuredTerminalReader
 import dev.herdr.android.ui.terminal.TerminalDialect
 import dev.herdr.android.ui.terminal.TerminalSemanticBlock
 import dev.herdr.android.ui.terminal.TerminalTranscriptUiState
+import dev.herdr.android.ui.terminal.TranscriptSessionAssembler
 import dev.herdr.android.ui.theme.HerdrColors
 import dev.herdr.android.ui.theme.HerdrThemePreset
 import dev.herdr.android.ui.theme.HerdrThemeTriad
@@ -170,7 +168,6 @@ class HerdrMainViewModel(
     val selectedTab: StateFlow<WorkspaceTab> = _selectedTab.asStateFlow()
 
     private val _navHistory = MutableStateFlow<List<WorkspaceTab>>(emptyList())
-    val navHistory: StateFlow<List<WorkspaceTab>> = _navHistory.asStateFlow()
 
     private val _appSettings = MutableStateFlow(HerdrAppSettings())
     val appSettings: StateFlow<HerdrAppSettings> = _appSettings.asStateFlow()
@@ -192,7 +189,6 @@ class HerdrMainViewModel(
     val profile: StateFlow<ConnectionProfile> = _profile.asStateFlow()
 
     val connectionState: StateFlow<ConnectionState> = controller.connectionState
-    val machines: StateFlow<List<MachineSummary>> = controller.machines
     val terminals: StateFlow<List<TerminalSummary>> = controller.terminals
 
     private val _statusFilter = MutableStateFlow<AgentStateWord?>(null)
@@ -204,15 +200,6 @@ class HerdrMainViewModel(
 
     private val _acknowledgedDoneTurns = MutableStateFlow<Map<String, Int>>(emptyMap())
     val acknowledgedDoneTurns: StateFlow<Map<String, Int>> = _acknowledgedDoneTurns.asStateFlow()
-
-    val statusCounts: StateFlow<Map<AgentStateWord, Int>> = combine(
-        controller.terminals,
-        _acknowledgedDoneTurns
-    ) { list, acked ->
-        val live = list.filter { it.state == "live" }
-        countFleetInboxBuckets(live, acked).toStatusCountMap()
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
-
     val agentTreeNodes: StateFlow<List<AgentTreeNode>> = combine(
         controller.terminals,
         _statusFilter,
@@ -982,15 +969,6 @@ class HerdrMainViewModel(
         }
     }
 
-    fun applyHostTarget(host: String, displayName: String) {
-        val updated = _profile.value.copy(
-            displayName = displayName,
-            host = host
-        )
-        _profile.value = updated
-        saveProfile(updated)
-    }
-
     fun checkForUpdates(silentIfUpToDate: Boolean = false) {
         if (_appUpdateState.value.status == UpdateStatus.CHECKING ||
             _appUpdateState.value.status == UpdateStatus.DOWNLOADING
@@ -1593,7 +1571,6 @@ class HerdrMainViewModel(
             }
         }
     }
-
     fun markTerminalDoneAcknowledged(summary: TerminalSummary) {
         val updated = _acknowledgedDoneTurns.value.toMutableMap()
         updated[summary.address] = summary.turn
@@ -2666,14 +2643,7 @@ class HerdrMainViewModel(
         val out = ArrayList<TranscriptRawEvent>(base.size + added.size)
         val seen = HashSet<String>(base.size + added.size)
         for (ev in (base + added)) {
-            val extra = when (ev) {
-                is TranscriptRawEvent.ToolStatusUpdate -> "err:${ev.callId}"
-                is TranscriptRawEvent.UserMessage -> "u:${ev.text.hashCode()}"
-                is TranscriptRawEvent.AssistantStep -> "a:${ev.stepIndex ?: ev.markdownContent.hashCode()}"
-                is TranscriptRawEvent.TokenUpdate -> "t:${ev.model.orEmpty()}:${ev.outputTokens}"
-            }
-            val key = "${ev.lineByteOffset}#$extra"
-            if (seen.add(key)) out.add(ev)
+            if (seen.add(TranscriptSessionAssembler.transcriptEventDedupKey(ev))) out.add(ev)
         }
         return out
     }

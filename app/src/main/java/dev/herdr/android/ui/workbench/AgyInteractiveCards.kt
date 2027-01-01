@@ -77,11 +77,11 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.herdr.android.ui.components.HerdrBottomSheetOverlay
 import dev.herdr.android.ui.components.HerdrButton
 import dev.herdr.android.ui.components.HerdrButtonKind
 import dev.herdr.android.ui.components.HerdrCompactActionTarget
 import dev.herdr.android.ui.components.HerdrDivider
-import dev.herdr.android.ui.components.HerdrModalBottomSheet
 import dev.herdr.android.ui.components.HerdrShapes
 import dev.herdr.android.ui.components.OneLine
 import dev.herdr.android.ui.components.StatusDot
@@ -1703,50 +1703,37 @@ fun AgySlashCommandCenterSheet(
     var argText by remember(selectedParamSpec?.cmd) { mutableStateOf("") }
     var armedClearConfirm by remember { mutableStateOf(false) }
 
-    HerdrModalBottomSheet(
+    HerdrBottomSheetOverlay(
         onDismiss = onDismiss,
+        cornerRadius = 22.dp,
         containerColor = HerdrColors.Canvas,
-        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
         borderWidth = 1.dp,
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-            // Sheet header + perceived state badge
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        "/ Antigravity 斜杠命令中心",
-                        style = HerdrType.Heading,
-                        color = HerdrColors.Foreground
-                    )
-                    val modeTxt = agyState?.agentMode?.label ?: "未知模式"
-                    val modelTxt = agyState?.activeModelSummary ?: "默认模型"
-                    val effortTxt = agyState?.activeEffort?.let { " · $it" }.orEmpty()
-                    OneLine("$modeTxt · $modelTxt$effortTxt", HerdrType.Caption, HerdrColors.Muted)
-                }
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(HerdrColors.Raised)
-                        .clickable(role = Role.Button, onClick = onDismiss),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Default.Close, "关闭命令中心", tint = HerdrColors.Muted, modifier = Modifier.size(18.dp))
-                }
+        scrimAlpha = 0.56f,
+        closeButtonSize = 32.dp,
+        closeIconSize = 18.dp,
+        closeContentDescription = "关闭命令中心",
+        contentSpacing = 12.dp,
+        headerContent = {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    "/ Antigravity 斜杠命令中心",
+                    style = HerdrType.Heading,
+                    color = HerdrColors.Foreground
+                )
+                val modeTxt = agyState?.agentMode?.label ?: "未知模式"
+                val modelTxt = agyState?.activeModelSummary ?: "默认模型"
+                val effortTxt = agyState?.activeEffort?.let { " · $it" }.orEmpty()
+                OneLine("$modeTxt · $modelTxt$effortTxt", HerdrType.Caption, HerdrColors.Muted)
             }
-
-            HerdrDivider()
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 430.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 430.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
                 // 1. Execution Mode Switcher (Shift+Tab closed-loop)
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("执行模式（Shift+Tab 闭环切换）", style = HerdrType.Caption, color = HerdrColors.Muted, fontWeight = FontWeight.SemiBold)

@@ -623,7 +623,6 @@ object HerdrColors {
     val Chrome: Color get() = currentPalette.chrome
     val Surface: Color get() = currentPalette.surface
     val Raised: Color get() = currentPalette.raised
-    val Hover: Color get() = currentPalette.hover
     val Border: Color get() = currentPalette.border
     val InputBorder: Color get() = currentPalette.inputBorder
 

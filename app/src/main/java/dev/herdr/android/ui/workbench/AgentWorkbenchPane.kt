@@ -105,6 +105,8 @@ import dev.herdr.android.ui.RAW_TOOLBAR_AUTO_HIDE_DELAY_MS
 import dev.herdr.android.ui.StagedImageAttachment
 import dev.herdr.android.ui.initialShowKeyStrip
 import dev.herdr.android.ui.shouldAutoHideRawToolbar
+import dev.herdr.android.ui.components.HerdrAlertCalloutCard
+import dev.herdr.android.ui.components.HerdrBottomSheetOverlay
 import dev.herdr.android.ui.components.HerdrButton
 import dev.herdr.android.ui.components.HerdrButtonKind
 import dev.herdr.android.ui.components.HerdrCompactActionTarget
@@ -112,7 +114,6 @@ import dev.herdr.android.ui.components.HerdrCompactChip
 import dev.herdr.android.ui.components.HerdrDivider
 import dev.herdr.android.ui.components.HerdrIconButton
 import dev.herdr.android.ui.components.HerdrIcons
-import dev.herdr.android.ui.components.HerdrModalBottomSheet
 import dev.herdr.android.ui.components.HerdrSegmented
 import dev.herdr.android.ui.components.HerdrShapes
 import dev.herdr.android.ui.components.OneLine
@@ -2474,51 +2475,7 @@ private fun ReaderBlock(
                     val alertMatch = blockquoteAlertTagRegex.matchEntire(rawQuote)
                     val alertKind = alertMatch?.groupValues?.get(1)?.uppercase()
                     val quoteBody = alertMatch?.groupValues?.get(2)?.trim()?.ifEmpty { rawQuote } ?: rawQuote
-                    val barColor = when (alertKind) {
-                        "CAUTION" -> HerdrColors.Blocked
-                        "WARNING" -> HerdrColors.Working
-                        "TIP" -> HerdrColors.Done
-                        else -> HerdrColors.Accent
-                    }
-                    val alertMeta = when (alertKind) {
-                        "CAUTION" -> HerdrIcons.AlertTriangle to "注意"
-                        "WARNING" -> HerdrIcons.AlertTriangle to "警告"
-                        "TIP" -> HerdrIcons.Sparkle to "提示"
-                        "IMPORTANT" -> HerdrIcons.InfoCircle to "重要"
-                        "NOTE" -> HerdrIcons.InfoCircle to "说明"
-                        else -> null
-                    }
-                    Column(
-                        modifier = copyMod
-                            .fillMaxWidth()
-                            .clip(HerdrShapes.Small)
-                            .background(HerdrColors.Surface)
-                            .border(0.6.dp, HerdrColors.Border, HerdrShapes.Small)
-                            .drawBehind {
-                                drawRect(color = barColor, size = Size(2.5.dp.toPx(), size.height))
-                            }
-                            .padding(start = 13.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        if (alertMeta != null) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Icon(
-                                    imageVector = alertMeta.first,
-                                    contentDescription = null,
-                                    tint = barColor,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                                Text(
-                                    text = alertMeta.second,
-                                    style = HerdrType.Caption,
-                                    color = barColor,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        }
+                    HerdrAlertCalloutCard(alertKind = alertKind, modifier = copyMod) {
                         Text(formatBtwInline(quoteBody), style = HerdrType.Body, color = HerdrColors.Foreground)
                     }
                 }
@@ -3875,100 +3832,88 @@ private fun TerminalQuickSwitcherSheet(
     onDismiss: () -> Unit
 ) {
     if (!visible) return
-    HerdrModalBottomSheet(onDismiss = onDismiss) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "切换终端 (${terminals.size})",
-                        style = HerdrType.Heading,
-                        color = HerdrColors.Foreground
-                    )
-                    Text(
-                        text = "左右轻滑工作台顶栏也可切换相邻终端",
-                        style = HerdrType.Caption,
-                        color = HerdrColors.Muted
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .size(30.dp)
-                        .clip(CircleShape)
-                        .background(HerdrColors.Raised)
-                        .clickable(role = Role.Button, onClick = onDismiss),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Default.Close, "关闭", tint = HerdrColors.Muted, modifier = Modifier.size(16.dp))
-                }
+    HerdrBottomSheetOverlay(
+        onDismiss = onDismiss,
+        headerContent = {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "切换终端 (${terminals.size})",
+                    style = HerdrType.Heading,
+                    color = HerdrColors.Foreground
+                )
+                Text(
+                    text = "左右轻滑工作台顶栏也可切换相邻终端",
+                    style = HerdrType.Caption,
+                    color = HerdrColors.Muted
+                )
             }
-            HerdrDivider()
-            LazyColumn(
-                modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                itemsIndexed(
-                    items = terminals,
-                    key = { _, t -> t.address }
-                ) { _, t ->
-                    val isCurrent = t.address == currentAddress
-                    val isAcked = t.agentStatus == AgentStateWord.DONE &&
-                        acknowledgedDoneTurns[t.address] == t.turn
-                    val tone = statusToneOf(t.agentStatus, isAcked)
-                    val rowShape = RoundedCornerShape(10.dp)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(rowShape)
-                            .background(if (isCurrent) HerdrColors.AccentSubtle else HerdrColors.Canvas)
-                            .border(
-                                0.75.dp,
-                                if (isCurrent) HerdrColors.Accent.copy(alpha = 0.35f) else HerdrColors.Border.copy(alpha = 0.75f),
-                                rowShape
-                            )
-                            .clickable(role = Role.Button) { onSelectTerminal(t) }
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        StatusDot(tone.color, 7.dp, tone.pulsing)
-                        Column(modifier = Modifier.weight(1f)) {
-                            OneLine(
-                                text = workbenchTitleOf(t),
-                                style = HerdrType.Label.copy(fontWeight = FontWeight.SemiBold),
-                                color = if (isCurrent) HerdrColors.Accent else HerdrColors.Foreground
-                            )
-                            val sub = buildList {
-                                add(t.address.substringAfterLast('/'))
-                                add(agentAppLabel(t.agentApp))
-                                if (t.turn > 0) add("${t.turn} 轮")
-                            }.joinToString(" · ")
-                            OneLine(sub, HerdrType.Caption, HerdrColors.Muted)
-                        }
-                        if (isCurrent) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(HerdrShapes.Pill)
-                                    .background(HerdrColors.Surface)
-                                    .padding(horizontal = 8.dp, vertical = 2.dp)
-                            ) {
-                                Text(
-                                    text = "当前",
-                                    style = HerdrType.Caption.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
-                                    color = HerdrColors.Accent
-                                )
-                            }
-                        } else {
+        }
+    ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            itemsIndexed(
+                items = terminals,
+                key = { _, t -> t.address }
+            ) { _, t ->
+                val isCurrent = t.address == currentAddress
+                val isAcked = t.agentStatus == AgentStateWord.DONE &&
+                    acknowledgedDoneTurns[t.address] == t.turn
+                val tone = statusToneOf(t.agentStatus, isAcked)
+                val rowShape = RoundedCornerShape(10.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(rowShape)
+                        .background(if (isCurrent) HerdrColors.AccentSubtle else HerdrColors.Canvas)
+                        .border(
+                            0.75.dp,
+                            if (isCurrent) HerdrColors.Accent.copy(alpha = 0.35f) else HerdrColors.Border.copy(alpha = 0.75f),
+                            rowShape
+                        )
+                        .clickable(role = Role.Button) { onSelectTerminal(t) }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    StatusDot(tone.color, 7.dp, tone.pulsing)
+                    Column(modifier = Modifier.weight(1f)) {
+                        OneLine(
+                            text = workbenchTitleOf(t),
+                            style = HerdrType.Label.copy(fontWeight = FontWeight.SemiBold),
+                            color = if (isCurrent) HerdrColors.Accent else HerdrColors.Foreground
+                        )
+                        val sub = buildList {
+                            add(t.address.substringAfterLast('/'))
+                            add(agentAppLabel(t.agentApp))
+                            if (t.turn > 0) add("${t.turn} 轮")
+                        }.joinToString(" · ")
+                        OneLine(sub, HerdrType.Caption, HerdrColors.Muted)
+                    }
+                    if (isCurrent) {
+                        Box(
+                            modifier = Modifier
+                                .clip(HerdrShapes.Pill)
+                                .background(HerdrColors.Surface)
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                        ) {
                             Text(
-                                text = tone.label,
-                                style = HerdrType.Caption.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium),
-                                color = tone.color
+                                text = "当前",
+                                style = HerdrType.Caption.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
+                                color = HerdrColors.Accent
                             )
                         }
+                    } else {
+                        Text(
+                            text = tone.label,
+                            style = HerdrType.Caption.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium),
+                            color = tone.color
+                        )
                     }
                 }
             }
+        }
     }
 }
 
@@ -4005,65 +3950,59 @@ private fun TurnDirectorySheet(
         }
     }
 
-    HerdrModalBottomSheet(onDismiss = onDismiss) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = if (turnNumberOffset > 0) {
-                        "会话轮次目录 (近 ${turns.size} / 共 $totalDisplayTurns 轮)"
-                    } else {
-                        "会话轮次目录 (${turns.size})"
-                    },
-                    style = HerdrType.Heading,
-                    color = HerdrColors.Foreground,
-                    modifier = Modifier.weight(1f)
-                )
-                if (olderCollapsible.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier
-                            .clip(HerdrShapes.Small)
-                            .background(HerdrColors.Raised)
-                            .clickable(role = Role.Button, onClick = onToggleCollapseOlder)
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            if (collapsedInOlderCount > 0) HerdrIcons.UnfoldMore else HerdrIcons.FoldLess,
-                            contentDescription = null,
-                            tint = HerdrColors.Accent,
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Text(
-                            text = if (collapsedInOlderCount > 0) "展开全部" else "折叠旧轮",
-                            style = HerdrType.Caption.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Medium),
-                            color = HerdrColors.Accent
-                        )
-                    }
-                }
-                Box(
+    HerdrBottomSheetOverlay(
+        onDismiss = onDismiss,
+        headerSpacing = 8.dp,
+        headerContent = {
+            Text(
+                text = if (turnNumberOffset > 0) {
+                    "会话轮次目录 (近 ${turns.size} / 共 $totalDisplayTurns 轮)"
+                } else {
+                    "会话轮次目录 (${turns.size})"
+                },
+                style = HerdrType.Heading,
+                color = HerdrColors.Foreground,
+                modifier = Modifier.weight(1f)
+            )
+        },
+        headerTrailing = if (olderCollapsible.isNotEmpty()) {
+            {
+                Row(
                     modifier = Modifier
-                        .size(30.dp)
-                        .clip(CircleShape)
+                        .clip(HerdrShapes.Small)
                         .background(HerdrColors.Raised)
-                        .clickable(role = Role.Button, onClick = onDismiss),
-                    contentAlignment = Alignment.Center
+                        .clickable(role = Role.Button, onClick = onToggleCollapseOlder)
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Icon(Icons.Default.Close, "关闭", tint = HerdrColors.Muted, modifier = Modifier.size(16.dp))
+                    Icon(
+                        if (collapsedInOlderCount > 0) HerdrIcons.UnfoldMore else HerdrIcons.FoldLess,
+                        contentDescription = null,
+                        tint = HerdrColors.Accent,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Text(
+                        text = if (collapsedInOlderCount > 0) "展开全部" else "折叠旧轮",
+                        style = HerdrType.Caption.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Medium),
+                        color = HerdrColors.Accent
+                    )
                 }
             }
-            if (hasLoadEarlier) {
-                LoadEarlierTranscriptBanner(isLoading = isLoadingEarlier, onClick = onLoadEarlier)
-            }
-            HerdrDivider()
-            LazyColumn(
-                state = dirListState,
-                modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
+        } else {
+            null
+        },
+        aboveDividerContent = if (hasLoadEarlier) {
+            { LoadEarlierTranscriptBanner(isLoading = isLoadingEarlier, onClick = onLoadEarlier) }
+        } else {
+            null
+        }
+    ) {
+        LazyColumn(
+            state = dirListState,
+            modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
                 itemsIndexed(
                     items = turns,
                     key = { _, t -> t.stableId }

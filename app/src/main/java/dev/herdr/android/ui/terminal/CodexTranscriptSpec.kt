@@ -51,9 +51,6 @@ internal object CodexTranscriptSpec {
         RegexOption.IGNORE_CASE
     )
 
-    /** `session.rs`: `SessionHeaderHistoryCell` (`  >_ OpenAI Codex (v0.167.0)`). */
-    val sessionHeaderTitleRegex = Regex("^\\s*>_\\s+OpenAI Codex\\s*\\(v[^)]+\\)\\s*$")
-
     /** `notices.rs:2964`: `UpdateAvailableHistoryCell` banner (`✨ Update available! 0.1.0 -> 0.2.0`). */
     val updateAvailableBannerRegex = Regex("^\\s*(?:✨[\\s\\u200A]*)?Update available!(?:\\s+.*)?$", RegexOption.IGNORE_CASE)
 
@@ -302,9 +299,6 @@ internal object CodexTranscriptSpec {
 
     /** `markdown_render.rs:4328`: Grid table header (`━━━  ━━━`) and body (`───  ───`) separators. */
     val gridTableRuleRegex = Regex("^\\s*[━─]{3,}(?:\\s{2,}[━─]{3,})+\\s*$")
-
-    /** `markdown_render.rs:5109`: Blockquote inside `AgentMarkdownCell` (`• > ...` or `  > ...`). */
-    val blockquoteRegex = Regex("^(?:•|\\s{2,})\\s*>\\s?(.*)$")
 
     /** `task_lists.rs:332`: Task list item (`  ☐ ...` or `  ☑ ...`). */
     val taskListBulletRegex = Regex("^(\\s*)([☐☑])\\s+(.+)$")

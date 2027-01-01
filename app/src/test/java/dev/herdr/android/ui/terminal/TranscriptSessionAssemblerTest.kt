@@ -574,4 +574,21 @@ class TranscriptSessionAssemblerTest {
         assertTrue(fused.turns[1].isRunning)
         assertEquals("live_unflushed", fused.turns[1].stableId)
     }
+
+    @Test
+    fun transcriptEventDedupKeyMatchesExpectedFormatForAllSubtypes() {
+        val user = TranscriptRawEvent.UserMessage(lineByteOffset = 100L, stepIndex = 1, text = "hello")
+        val stepIndexed = TranscriptRawEvent.AssistantStep(lineByteOffset = 200L, stepIndex = 7, markdownContent = "world")
+        val stepUnindexed = TranscriptRawEvent.AssistantStep(lineByteOffset = 300L, stepIndex = null, markdownContent = "fallback")
+        val token = TranscriptRawEvent.TokenUpdate(lineByteOffset = 400L, model = "gpt-5", outputTokens = 42)
+        val tokenNullModel = TranscriptRawEvent.TokenUpdate(lineByteOffset = 410L, model = null, outputTokens = 5)
+        val toolErr = TranscriptRawEvent.ToolStatusUpdate(lineByteOffset = 500L, callId = "call-1", hasError = true)
+
+        assertEquals("100#u:${"hello".hashCode()}", TranscriptSessionAssembler.transcriptEventDedupKey(user))
+        assertEquals("200#a:7", TranscriptSessionAssembler.transcriptEventDedupKey(stepIndexed))
+        assertEquals("300#a:${"fallback".hashCode()}", TranscriptSessionAssembler.transcriptEventDedupKey(stepUnindexed))
+        assertEquals("400#t:gpt-5:42", TranscriptSessionAssembler.transcriptEventDedupKey(token))
+        assertEquals("410#t::5", TranscriptSessionAssembler.transcriptEventDedupKey(tokenNullModel))
+        assertEquals("500#err:call-1", TranscriptSessionAssembler.transcriptEventDedupKey(toolErr))
+    }
 }

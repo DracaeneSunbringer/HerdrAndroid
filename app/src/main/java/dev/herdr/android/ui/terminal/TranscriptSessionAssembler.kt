@@ -596,20 +596,21 @@ object TranscriptSessionAssembler {
         )
     }
 
-    private val unusedLegacyOrderedMarkerRegex = orderedMarkerRegex
+    internal fun transcriptEventDedupKey(ev: TranscriptRawEvent): String {
+        val extra = when (ev) {
+            is TranscriptRawEvent.ToolStatusUpdate -> "err:${ev.callId}"
+            is TranscriptRawEvent.UserMessage -> "u:${ev.text.hashCode()}"
+            is TranscriptRawEvent.AssistantStep -> "a:${ev.stepIndex ?: ev.markdownContent.hashCode()}"
+            is TranscriptRawEvent.TokenUpdate -> "t:${ev.model.orEmpty()}:${ev.outputTokens}"
+        }
+        return "${ev.lineByteOffset}#$extra"
+    }
 
     private fun deduplicateAndSort(events: List<TranscriptRawEvent>): List<TranscriptRawEvent> {
         val seen = HashSet<String>(events.size)
         val out = ArrayList<TranscriptRawEvent>(events.size)
         for (ev in events.sortedBy { it.lineByteOffset }) {
-            val extra = when (ev) {
-                is TranscriptRawEvent.ToolStatusUpdate -> "err:${ev.callId}"
-                is TranscriptRawEvent.UserMessage -> "u:${ev.text.hashCode()}"
-                is TranscriptRawEvent.AssistantStep -> "a:${ev.stepIndex ?: ev.markdownContent.hashCode()}"
-                is TranscriptRawEvent.TokenUpdate -> "t:${ev.model.orEmpty()}:${ev.outputTokens}"
-            }
-            val key = "${ev.lineByteOffset}#$extra"
-            if (seen.add(key)) {
+            if (seen.add(transcriptEventDedupKey(ev))) {
                 out.add(ev)
             }
         }

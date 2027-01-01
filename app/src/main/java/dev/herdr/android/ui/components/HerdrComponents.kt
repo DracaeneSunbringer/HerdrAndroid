@@ -33,6 +33,8 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -45,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -551,6 +554,7 @@ fun HerdrModalBottomSheet(
     containerColor: Color = HerdrColors.Surface,
     shape: Shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
     borderWidth: Dp = 0.75.dp,
+    scrimColor: Color = Color.Black.copy(alpha = if (HerdrColors.IsLight) 0.36f else 0.56f),
     contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
     verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(10.dp),
     content: @Composable ColumnScope.() -> Unit
@@ -562,7 +566,7 @@ fun HerdrModalBottomSheet(
         shape = shape,
         containerColor = containerColor,
         contentColor = HerdrColors.Foreground,
-        scrimColor = Color.Black.copy(alpha = if (HerdrColors.IsLight) 0.36f else 0.56f),
+        scrimColor = scrimColor,
         dragHandle = null
     ) {
         Column(
@@ -601,4 +605,130 @@ fun HRow(modifier: Modifier = Modifier, gap: Dp = 8.dp, content: @Composable Row
         verticalAlignment = Alignment.CenterVertically,
         content = content
     )
+}
+
+enum class AlertCalloutTone {
+    BLOCKED,
+    WORKING,
+    DONE,
+    ACCENT
+}
+
+data class AlertCalloutSpec(
+    val tone: AlertCalloutTone,
+    val icon: ImageVector?,
+    val label: String?
+)
+
+fun resolveAlertCalloutSpec(alertKind: String?): AlertCalloutSpec =
+    when (alertKind?.trim()?.uppercase()) {
+        "CAUTION" -> AlertCalloutSpec(AlertCalloutTone.BLOCKED, HerdrIcons.AlertTriangle, "注意")
+        "WARNING" -> AlertCalloutSpec(AlertCalloutTone.WORKING, HerdrIcons.AlertTriangle, "警告")
+        "TIP" -> AlertCalloutSpec(AlertCalloutTone.DONE, HerdrIcons.Sparkle, "提示")
+        "IMPORTANT" -> AlertCalloutSpec(AlertCalloutTone.ACCENT, HerdrIcons.InfoCircle, "重要")
+        "NOTE" -> AlertCalloutSpec(AlertCalloutTone.ACCENT, HerdrIcons.InfoCircle, "说明")
+        else -> AlertCalloutSpec(AlertCalloutTone.ACCENT, null, null)
+    }
+
+@Composable
+fun HerdrAlertCalloutCard(
+    alertKind: String?,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val spec = resolveAlertCalloutSpec(alertKind)
+    val barColor = when (spec.tone) {
+        AlertCalloutTone.BLOCKED -> HerdrColors.Blocked
+        AlertCalloutTone.WORKING -> HerdrColors.Working
+        AlertCalloutTone.DONE -> HerdrColors.Done
+        AlertCalloutTone.ACCENT -> HerdrColors.Accent
+    }
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(HerdrShapes.Small)
+            .background(HerdrColors.Surface)
+            .border(0.6.dp, HerdrColors.Border, HerdrShapes.Small)
+            .drawBehind {
+                drawRect(color = barColor, size = Size(2.5.dp.toPx(), size.height))
+            }
+            .padding(start = 13.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        if (spec.icon != null && spec.label != null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Icon(
+                    imageVector = spec.icon,
+                    contentDescription = null,
+                    tint = barColor,
+                    modifier = Modifier.size(13.dp)
+                )
+                Text(
+                    text = spec.label,
+                    style = HerdrType.Caption,
+                    color = barColor,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+        content()
+    }
+}
+
+@Composable
+fun HerdrBottomSheetOverlay(
+    onDismiss: () -> Unit,
+    cornerRadius: Dp = 20.dp,
+    containerColor: Color = HerdrColors.Surface,
+    borderWidth: Dp = 0.75.dp,
+    scrimAlpha: Float = if (HerdrColors.IsLight) 0.36f else 0.56f,
+    closeButtonSize: Dp = 30.dp,
+    closeIconSize: Dp = 16.dp,
+    closeContentDescription: String = "关闭",
+    contentSpacing: Dp = 10.dp,
+    headerSpacing: Dp = 0.dp,
+    headerContent: @Composable RowScope.() -> Unit,
+    headerTrailing: (@Composable RowScope.() -> Unit)? = null,
+    aboveDividerContent: (@Composable ColumnScope.() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val sheetShape = RoundedCornerShape(topStart = cornerRadius, topEnd = cornerRadius)
+    HerdrModalBottomSheet(
+        onDismiss = onDismiss,
+        containerColor = containerColor,
+        shape = sheetShape,
+        borderWidth = borderWidth,
+        scrimColor = Color.Black.copy(alpha = scrimAlpha),
+        verticalArrangement = Arrangement.spacedBy(contentSpacing)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(headerSpacing)
+        ) {
+            headerContent()
+            headerTrailing?.invoke(this)
+            Box(
+                modifier = Modifier
+                    .size(closeButtonSize)
+                    .clip(CircleShape)
+                    .background(HerdrColors.Raised)
+                    .clickable(role = Role.Button, onClick = onDismiss),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = closeContentDescription,
+                    tint = HerdrColors.Muted,
+                    modifier = Modifier.size(closeIconSize)
+                )
+            }
+        }
+        aboveDividerContent?.invoke(this)
+        HerdrDivider()
+        content()
+    }
 }

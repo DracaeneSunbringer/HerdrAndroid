@@ -443,40 +443,26 @@ class RemoteTranscriptSidecar(
         val otherWorkspaceCids = HashSet<String>()
 
         // Tier 1: Fast `history.jsonl` lookup (tail 512 KB, collect ALL matching sessions for `normCwd`)
-        val historyStat = sftp.statOrNull(joinRemote(agyRoot, "history.jsonl"))
-        if (historyStat != null && historyStat.isRegularFile && historyStat.size > 0L) {
-            val readLen = minOf(historyStat.size, 524_288L).toInt()
-            val startOff = historyStat.size - readLen
-            val buf = sftp.openRead(historyStat.path).use { rf -> readBytesAt(rf, startOff, readLen) }
-            val lines = decodeUtf8Lines(buf, skipFirstPartial = startOff > 0L)
-            for (i in lines.lastIndex downTo 0) {
-                val ln = lines[i].trim()
-                if (ln.isEmpty()) continue
-                val obj = try {
-                    JSONObject(ln)
-                } catch (_: Exception) {
-                    continue
+        forEachHistoryTailEntry(sftp, joinRemote(agyRoot, "history.jsonl"), 524_288L) { obj ->
+            val ws = normalizeComparePath(obj.str("workspace"))
+            val cid = obj.str("conversationId")
+            if (!isUuid36(cid)) return@forEachHistoryTailEntry
+            if (ws != normCwd) {
+                if (ws.isNotEmpty() && cid !in orderedCandidates) {
+                    otherWorkspaceCids.add(cid)
                 }
-                val ws = normalizeComparePath(obj.str("workspace"))
-                val cid = obj.str("conversationId")
-                if (!isUuid36(cid)) continue
-                if (ws != normCwd) {
-                    if (ws.isNotEmpty() && cid !in orderedCandidates) {
-                        otherWorkspaceCids.add(cid)
-                    }
-                    continue
-                }
-                otherWorkspaceCids.remove(cid)
-                val displayText = obj.str("display").trim()
-                if (displayText.isNotEmpty()) {
-                    val promptList = historyPromptsByCid.getOrPut(cid) { ArrayList(6) }
-                    if (promptList.size < 6) promptList.add(displayText)
-                }
-                if (cid !in orderedCandidates && orderedCandidates.size < 16) {
-                    val logStat = resolveAgyLog(sftp, agyRoot, cid) ?: continue
-                    if (logStat.size > 0L || cid in activeWalSet) {
-                        orderedCandidates[cid] = logStat
-                    }
+                return@forEachHistoryTailEntry
+            }
+            otherWorkspaceCids.remove(cid)
+            val displayText = obj.str("display").trim()
+            if (displayText.isNotEmpty()) {
+                val promptList = historyPromptsByCid.getOrPut(cid) { ArrayList(6) }
+                if (promptList.size < 6) promptList.add(displayText)
+            }
+            if (cid !in orderedCandidates && orderedCandidates.size < 16) {
+                val logStat = resolveAgyLog(sftp, agyRoot, cid) ?: return@forEachHistoryTailEntry
+                if (logStat.size > 0L || cid in activeWalSet) {
+                    orderedCandidates[cid] = logStat
                 }
             }
         }
@@ -917,32 +903,18 @@ class RemoteTranscriptSidecar(
         val historyPromptsBySid = HashMap<String, MutableList<String>>()
 
         // Collect matching explicit sessions from `history.jsonl` tail (newest to oldest)
-        val historyStat = sftp.statOrNull(joinRemote(claudeRoot, "history.jsonl"))
-        if (historyStat != null && historyStat.isRegularFile && historyStat.size > 0L) {
-            val readLen = minOf(historyStat.size, 131_072L).toInt()
-            val startOff = historyStat.size - readLen
-            val buf = sftp.openRead(historyStat.path).use { rf -> readBytesAt(rf, startOff, readLen) }
-            val lines = decodeUtf8Lines(buf, skipFirstPartial = startOff > 0L)
-            for (i in lines.lastIndex downTo 0) {
-                val ln = lines[i].trim()
-                if (ln.isEmpty()) continue
-                val obj = try {
-                    JSONObject(ln)
-                } catch (_: Exception) {
-                    continue
+        forEachHistoryTailEntry(sftp, joinRemote(claudeRoot, "history.jsonl"), 131_072L) { obj ->
+            val proj = normalizeComparePath(obj.str("project"))
+            val sid = obj.str("sessionId")
+            if (proj == normCwd && sid.isNotEmpty()) {
+                val matched = bySessionId[sid] ?: return@forEachHistoryTailEntry
+                val displayText = obj.str("display").trim()
+                if (displayText.isNotEmpty()) {
+                    val promptList = historyPromptsBySid.getOrPut(sid) { ArrayList(6) }
+                    if (promptList.size < 6) promptList.add(displayText)
                 }
-                val proj = normalizeComparePath(obj.str("project"))
-                val sid = obj.str("sessionId")
-                if (proj == normCwd && sid.isNotEmpty()) {
-                    val matched = bySessionId[sid] ?: continue
-                    val displayText = obj.str("display").trim()
-                    if (displayText.isNotEmpty()) {
-                        val promptList = historyPromptsBySid.getOrPut(sid) { ArrayList(6) }
-                        if (promptList.size < 6) promptList.add(displayText)
-                    }
-                    if (sid !in orderedCandidates && orderedCandidates.size < 10) {
-                        orderedCandidates[sid] = matched
-                    }
+                if (sid !in orderedCandidates && orderedCandidates.size < 10) {
+                    orderedCandidates[sid] = matched
                 }
             }
         }
@@ -1219,53 +1191,28 @@ class RemoteTranscriptSidecar(
         val needleCompact = "\"step_index\":$stepIndex"
         val needleSpaced = "\"step_index\": $stepIndex"
 
+        var matchedContent: String? = null
         sftp.openRead(scanStat.path).use { rf ->
-            var cursor = rf.length()
-            val chunkWin = 524_288L
-            while (cursor > 0L) {
-                val rawStart = maxOf(0L, cursor - chunkWin)
-                val chunkStart = if (rawStart == 0L) {
-                    0L
-                } else {
-                    var aligned = alignForwardAfterNewline(rf, rawStart, cursor)
-                    if (aligned < 0L || aligned >= cursor) {
-                        aligned = alignBackToLineStart(rf, rawStart)
-                    }
-                    aligned
-                }
-                if (chunkStart >= cursor) break
-
-                val len = minOf(cursor - chunkStart, MAX_SINGLE_LINE_BYTES.toLong()).toInt()
-                val cbuf = readBytesAt(rf, chunkStart, len)
-                var ls = 0
-                for (i in cbuf.indices) {
-                    if (cbuf[i] == 10.toByte()) {
-                        var llen = i - ls
-                        if (llen > 0 && cbuf[ls + llen - 1] == 13.toByte()) llen--
-                        if (llen > 0) {
-                            var lineStr = String(cbuf, ls, llen, StandardCharsets.UTF_8)
-                            if (chunkStart == 0L && ls == 0 && lineStr.startsWith("\uFEFF")) {
-                                lineStr = lineStr.substring(1)
-                            }
-                            if (lineStr.contains(needleCompact) || lineStr.contains(needleSpaced)) {
-                                val obj = try {
-                                    JSONObject(lineStr)
-                                } catch (_: Exception) {
-                                    null
-                                }
-                                if (obj != null && obj.optInt("step_index", -1) == stepIndex && obj.str("type") == "GENERIC") {
-                                    val c = obj.str("content").ifEmpty { obj.str("output") }
-                                    return capText(c, MAX_STEP_OUTPUT_BYTES)
-                                }
-                            }
+            scanJsonlBackward(
+                file = rf,
+                onLine = { lineStr ->
+                    if (lineStr.contains(needleCompact) || lineStr.contains(needleSpaced)) {
+                        val obj = try {
+                            JSONObject(lineStr)
+                        } catch (_: Exception) {
+                            null
                         }
-                        ls = i + 1
+                        if (obj != null && obj.optInt("step_index", -1) == stepIndex && obj.str("type") == "GENERIC") {
+                            val c = obj.str("content").ifEmpty { obj.str("output") }
+                            matchedContent = capText(c, MAX_STEP_OUTPUT_BYTES)
+                            return@scanJsonlBackward false
+                        }
                     }
+                    true
                 }
-                cursor = chunkStart
-            }
+            )
         }
-        return ""
+        return matchedContent.orEmpty()
     }
 
     // -------------------------------------------------------------------------
@@ -1363,75 +1310,121 @@ class RemoteTranscriptSidecar(
 
         try {
             sftp.openRead(fullStat.path).use { file ->
-                var cursor = file.length()
-                var scanned = 0L
-                val chunkWin = 524_288L
-                while (cursor > 0L && needed.isNotEmpty() && scanned < MAX_FULL_HYDRATE_SCAN_BYTES) {
-                    val rawStart = maxOf(0L, cursor - chunkWin)
-                    val chunkStart = if (rawStart == 0L) {
-                        0L
-                    } else {
-                        var aligned = alignForwardAfterNewline(file, rawStart, cursor)
-                        if (aligned < 0L || aligned >= cursor) {
-                            aligned = alignBackToLineStart(file, rawStart)
-                        }
-                        aligned
-                    }
-                    if (chunkStart >= cursor) break
-
-                    val len = minOf(cursor - chunkStart, MAX_SINGLE_LINE_BYTES.toLong()).toInt()
-                    val cbuf = readBytesAt(file, chunkStart, len)
-                    scanned += cbuf.size
-
-                    var minChunkStep = Int.MAX_VALUE
-                    var ls = 0
-                    for (i in cbuf.indices) {
-                        if (cbuf[i] == 10.toByte()) {
-                            var llen = i - ls
-                            if (llen > 0 && cbuf[ls + llen - 1] == 13.toByte()) llen--
-                            if (llen > 0) {
-                                var lineStr = String(cbuf, ls, llen, StandardCharsets.UTF_8)
-                                if (chunkStart == 0L && ls == 0 && lineStr.startsWith("\uFEFF")) {
-                                    lineStr = lineStr.substring(1)
-                                }
-                                if (!lineStr.contains("\"type\":\"GENERIC\"") && lineStr.contains("\"step_index\"")) {
-                                    try {
-                                        val obj = JSONObject(lineStr)
-                                        val sidx = obj.optInt("step_index", -1)
-                                        if (sidx >= 0) {
-                                            if (sidx < minChunkStep) minChunkStep = sidx
-                                            if (sidx in needed) {
-                                                val tmp = ArrayList<TranscriptRawEvent>(1)
-                                                projectAgy(obj, offsetByStep[sidx] ?: 0L, tmp)
-                                                val idx = eventIdxByStep[sidx]
-                                                if (tmp.isNotEmpty() && idx != null && idx in outEvents.indices) {
-                                                    val hydrated = tmp[0]
-                                                    outEvents[idx] = hydrated
-                                                    val isFinalized = hydrated !is TranscriptRawEvent.AssistantStep ||
-                                                        hydrated.status == null ||
-                                                        hydrated.status == "DONE" ||
-                                                        hydrated.status == "ERROR"
-                                                    if (isFinalized) {
-                                                        synchronized(hydratedAgyStepCache) {
-                                                            hydratedAgyStepCache["${fullStat.path}#$sidx"] = hydrated
-                                                        }
-                                                    }
+                var minChunkStep = Int.MAX_VALUE
+                scanJsonlBackward(
+                    file = file,
+                    maxScanBytes = MAX_FULL_HYDRATE_SCAN_BYTES,
+                    onChunkStart = { minChunkStep = Int.MAX_VALUE },
+                    onLine = { lineStr ->
+                        if (!lineStr.contains("\"type\":\"GENERIC\"") && lineStr.contains("\"step_index\"")) {
+                            try {
+                                val obj = JSONObject(lineStr)
+                                val sidx = obj.optInt("step_index", -1)
+                                if (sidx >= 0) {
+                                    if (sidx < minChunkStep) minChunkStep = sidx
+                                    if (sidx in needed) {
+                                        val tmp = ArrayList<TranscriptRawEvent>(1)
+                                        projectAgy(obj, offsetByStep[sidx] ?: 0L, tmp)
+                                        val idx = eventIdxByStep[sidx]
+                                        if (tmp.isNotEmpty() && idx != null && idx in outEvents.indices) {
+                                            val hydrated = tmp[0]
+                                            outEvents[idx] = hydrated
+                                            val isFinalized = hydrated !is TranscriptRawEvent.AssistantStep ||
+                                                hydrated.status == null ||
+                                                hydrated.status == "DONE" ||
+                                                hydrated.status == "ERROR"
+                                            if (isFinalized) {
+                                                synchronized(hydratedAgyStepCache) {
+                                                    hydratedAgyStepCache["${fullStat.path}#$sidx"] = hydrated
                                                 }
-                                                needed.remove(sidx)
                                             }
                                         }
-                                    } catch (_: Exception) {
+                                        needed.remove(sidx)
                                     }
                                 }
+                            } catch (_: Exception) {
                             }
-                            ls = i + 1
                         }
+                        true
+                    },
+                    onChunkEnd = {
+                        needed.isNotEmpty() && !(minChunkStep < Int.MAX_VALUE && minChunkStep < minNeeded)
                     }
-                    if (needed.isEmpty() || (minChunkStep < Int.MAX_VALUE && minChunkStep < minNeeded)) break
-                    cursor = chunkStart
-                }
+                )
             }
         } catch (_: Exception) {
+        }
+    }
+
+    private inline fun forEachHistoryTailEntry(
+        sftp: SshSftpChannel,
+        historyPath: String,
+        maxTailBytes: Long,
+        onEntry: (JSONObject) -> Unit
+    ) {
+        val historyStat = sftp.statOrNull(historyPath) ?: return
+        if (!historyStat.isRegularFile || historyStat.size <= 0L) return
+        val readLen = minOf(historyStat.size, maxTailBytes).toInt()
+        val startOff = historyStat.size - readLen
+        val buf = sftp.openRead(historyStat.path).use { rf -> readBytesAt(rf, startOff, readLen) }
+        val lines = decodeUtf8Lines(buf, skipFirstPartial = startOff > 0L)
+        for (i in lines.lastIndex downTo 0) {
+            val ln = lines[i].trim()
+            if (ln.isEmpty()) continue
+            val obj = try {
+                JSONObject(ln)
+            } catch (_: Exception) {
+                continue
+            }
+            onEntry(obj)
+        }
+    }
+
+    private inline fun scanJsonlBackward(
+        file: SshSftpFile,
+        maxScanBytes: Long = Long.MAX_VALUE,
+        chunkWin: Long = 524_288L,
+        onChunkStart: () -> Unit = {},
+        onLine: (String) -> Boolean,
+        onChunkEnd: () -> Boolean = { true }
+    ) {
+        var cursor = file.length()
+        var scanned = 0L
+        while (cursor > 0L && scanned < maxScanBytes) {
+            val rawStart = maxOf(0L, cursor - chunkWin)
+            val chunkStart = if (rawStart == 0L) {
+                0L
+            } else {
+                var aligned = alignForwardAfterNewline(file, rawStart, cursor)
+                if (aligned < 0L || aligned >= cursor) {
+                    aligned = alignBackToLineStart(file, rawStart)
+                }
+                aligned
+            }
+            if (chunkStart >= cursor) break
+
+            val len = minOf(cursor - chunkStart, MAX_SINGLE_LINE_BYTES.toLong()).toInt()
+            val cbuf = readBytesAt(file, chunkStart, len)
+            scanned += cbuf.size
+            onChunkStart()
+
+            var ls = 0
+            for (i in cbuf.indices) {
+                if (cbuf[i] == 10.toByte()) {
+                    var llen = i - ls
+                    if (llen > 0 && cbuf[ls + llen - 1] == 13.toByte()) llen--
+                    if (llen > 0) {
+                        var lineStr = String(cbuf, ls, llen, StandardCharsets.UTF_8)
+                        if (chunkStart == 0L && ls == 0 && lineStr.startsWith("\uFEFF")) {
+                            lineStr = lineStr.substring(1)
+                        }
+                        if (!onLine(lineStr)) return
+                    }
+                    ls = i + 1
+                }
+            }
+            if (!onChunkEnd()) break
+            cursor = chunkStart
         }
     }
 
@@ -2492,7 +2485,6 @@ class RemoteTranscriptSidecar(
         private const val MAX_STEP_OUTPUT_BYTES: Int = 32_768
         private const val MAX_INITIAL_BACKFILL_BYTES: Long = 10_485_760L
         private const val MAX_FULL_HYDRATE_SCAN_BYTES: Long = 20_971_520L
-        private const val HISTORY_TAIL_BYTES: Long = 262_144L
         private const val MAX_EXEC_LOCATE_STDOUT_BYTES: Int = 262_144
     }
 }

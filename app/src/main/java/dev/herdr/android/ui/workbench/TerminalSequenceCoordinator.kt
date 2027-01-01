@@ -5,7 +5,6 @@ import dev.herdr.android.protocol.AttachMode
 import dev.herdr.android.protocol.TerminalSession
 import dev.herdr.android.ui.terminal.AgyInteractiveParser
 import dev.herdr.android.ui.terminal.AgySequencePlanner
-import dev.herdr.android.ui.terminal.AgySlashModalKind
 import dev.herdr.android.ui.terminal.AgyTerminalState
 import dev.herdr.android.ui.terminal.SequenceAtomicCommand
 import dev.herdr.android.ui.terminal.SequenceOperation

@@ -191,10 +191,8 @@ object StructuredTerminalReader {
     // ---------------------------------------------------------------------------------------------
 
     private val oscRegex = Regex("\u001B\\][^\u0007\u001B]*(?:\u0007|\u001B\\\\)")
-    private val csiRegex = Regex("\u001B\\[[0-9;:?<=>!]*[ -/]*[@-~]")
     private val charsetRegex = Regex("\u001B[()*+][0-9A-Za-z]")
     private val escTwoCharRegex = Regex("\u001B[@-Z\\\\-_=>78]")
-    private val controlCharRegex = Regex("[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]")
 
     // ---------------------------------------------------------------------------------------------
     // Shared & dialect-specific TUI chrome / status bar patterns
@@ -297,22 +295,6 @@ object StructuredTerminalReader {
 
     private val thoughtRegex = Regex("^\\s*[○◦▸▾▼•●⏺∴✻]?\\s*Thought for\\b.*$")
 
-    private val agyToolVerbRegex = Regex(
-        "^\\s*[●⏺○◦▸▾▼✓✔✗✘]\\s+(?:Thought|Thinking|Ran|Run|Running|Edited|Editing|Explored|Exploring|" +
-            "Read|Reading|Wrote|Writing|Searched|Searching|Updated|Updating|Created|Creating|Deleted|Deleting|" +
-            "Listed|Listing|Called|Calling|Executed|Executing|Viewed|Viewing|Analyzed|Analyzing|Fetched|Fetching|" +
-            "Applied|Applying|Scheduling|Scheduled|Checked|Checking|Killed|Killing|Cancelled|Canceled|" +
-            "Sent|Sending|Messaged|Messaging|Spawned|Spawning|Invoked|Invoking|Defined|Defining|" +
-            "Asked|Asking|Answered|Worked|Waited|Waiting|Grepped|Globbed|Patched|Inspected|" +
-            "Generated|Generating|Browsed|Browsing|Opened|Opening|Clicked|Typed|Navigated|" +
-            "Used|Using|Use|Copied|Copying|Moved|Moving|Removed|Removing|Renamed|Renaming|Skipped|Skipping|" +
-            "Triggered|Triggering|Started|Starting|Stopped|Stopping|Restarted|Restarting|Loaded|Loading|" +
-            "Installed|Installing|Uninstalled|Validated|Validating|Reviewed|Reviewing|Approved|Rejected|" +
-            "Submitted|Submitting|Switched|Switching|Resumed|Resuming|Compacted|Compacting|Forked|Forking|" +
-            "Rewound|Recorded|Transcribed|Uploaded|Uploading|Downloaded|Downloading|Workflow)\\b.*$"
-    )
-
-    private val codexLeadProseRegex = Regex("^•\\s+(.+)$")
     private val codexOrphanDiffLineRegex = Regex("^\\s{3,}\\d+\\s+(?:[+-]|\\s).*$")
 
     private val toolCallParenRegex = Regex("^\\s*[●⏺•]\\s+[A-Z][A-Za-z0-9_.:-]*\\(.*$")
@@ -343,7 +325,6 @@ object StructuredTerminalReader {
 
     private val fenceRegex = Regex("^\\s*(```|~~~)\\s*([A-Za-z0-9_+.#-]*)\\s*$")
     private val tableBorderRegex = Regex("^\\s*[┌┬┐├┼┤└┴┘─━═╞╪╡╘╧╛╒╤╕╔╦╗╠╬╣╚╩╝║+|:\\-\\s]{3,}$")
-    private val boxCornerOrCrossRegex = Regex("[┌┬┐├┼┤└┴┘╞╪╡╘╧╛╒╤╕╔╦╗╠╬╣╚╩╝]")
     private val pipeCrossSeparatorRegex = Regex("^\\s*[─━═]{2,}(?:[┼╪╬┬┴][─━═]{2,})+\\s*$")
     private val asciiTableBorderRegex = Regex("^\\s*\\+[-=+]{3,}\\+\\s*$")
     private val markdownTableRegex = Regex("^\\s*\\|.*\\|\\s*$")
@@ -1315,9 +1296,6 @@ object StructuredTerminalReader {
         }
         return result
     }
-
-    private fun cleanLines(raw: String, dialect: TerminalDialect): List<String> =
-        cleanScreen(raw, dialect).lines
 
     private fun detectCodexExpandedMode(rawLines: List<StyledLine>): Boolean {
         val window = rawLines.takeLast(120)
@@ -2957,7 +2935,7 @@ object StructuredTerminalReader {
             // Consume any wrapped runtime metrics continuation lines (`separators.rs:1712`)
             while (i < lines.size && lines[i].isNotBlank() &&
                 (CodexTranscriptSpec.finalSeparatorMetricsContRegex.matches(lines[i]) ||
-                    (indentOf(lines[i]) == 2 && !isPromptLine(lines[i]) && !isToolHead(lines[i]) &&
+                    (indentOf(lines[i]) == 2 && !isPromptLine(lines[i]) && !lineIsToolHead[i] &&
                         !CodexTranscriptSpec.threadRecapHeadRegex.matches(lines[i]) &&
                         !isCodexStructuredAlertStart(lines[i])))
             ) {
@@ -3106,7 +3084,7 @@ object StructuredTerminalReader {
             var lastWidth = displayWidth(lines[i])
             i++
             while (i < lines.size && lines[i].isNotBlank() && indentOf(lines[i]) >= 2 &&
-                !isPromptLine(lines[i]) && !isToolHead(lines[i]) && !isCodexStructuredAlertStart(lines[i])
+                !isPromptLine(lines[i]) && !lineIsToolHead[i] && !isCodexStructuredAlertStart(lines[i])
             ) {
                 val cont = lines[i].trim()
                 combined = if (cont.startsWith("Next:")) "$combined · $cont" else joinWrapped(combined, cont, lastWidth >= wrapThreshold)
@@ -3146,7 +3124,7 @@ object StructuredTerminalReader {
                     var lastWidth = displayWidth(firstLine)
                     i++
                     while (i < lines.size && lines[i].isNotBlank() &&
-                        !isPromptLine(lines[i]) && !isToolHead(lines[i]) && !isCodexStructuredAlertStart(lines[i]) &&
+                        !isPromptLine(lines[i]) && !lineIsToolHead[i] && !isCodexStructuredAlertStart(lines[i]) &&
                         !CodexTranscriptSpec.finalSeparatorRegex.matches(lines[i])
                     ) {
                         detail = joinWrapped(detail, lines[i].trim(), lastWidth >= wrapThreshold)
@@ -3411,7 +3389,7 @@ object StructuredTerminalReader {
                     (headCount > 0 && !line.startsWith("• ") && !lineIsPrompt[i] &&
                         !lineIsAlert[i] && !isCodexStructuredAlertStart(line) &&
                         !CodexTranscriptSpec.finalSeparatorRegex.matches(line) &&
-                        (indent >= 4 || styles[i].isDim || (indent == 0 && !fenceRegex.matches(line) && !isTableLine(line)))) -> {
+                        (indent >= 4 || styles[i].isDim || (indent == 0 && !fenceRegex.matches(line) && !lineIsTable[i]))) -> {
                         if (childPreviewLines < maxCodexChildPreviewLines && steps.size < maxGroupSteps) {
                             steps.add("    ${trimmed.take(maxStepChars)}")
                             childPreviewLines++
@@ -3863,7 +3841,7 @@ object StructuredTerminalReader {
                     probe++
                     continue
                 }
-                if (lineIsPrompt[probe] || lineIsAlert[probe] || fenceRegex.matches(pl) || isTableLine(pl)) {
+                if (lineIsPrompt[probe] || lineIsAlert[probe] || fenceRegex.matches(pl) || lineIsTable[probe]) {
                     followedByTool = false
                     break
                 }
@@ -4196,20 +4174,6 @@ object StructuredTerminalReader {
             return false
         }
 
-        private fun isTableLine(line: String): Boolean {
-            val t = line.trim()
-            if (t.isEmpty()) return false
-            if (piPipeSummaryRegex.matches(line)) return false
-            if (asciiTableBorderRegex.matches(t)) return true
-            if (pipeCrossSeparatorRegex.matches(t)) return true
-            if (tableBorderRegex.matches(t) && hasBoxDrawingCornerOrCross(t)) return true
-            val pipes = line.count { it == '│' || it == '┃' || it == '║' }
-            if (pipes >= 1 && hasBoxDrawingCornerOrCross(line)) return true
-            if (pipes >= 2) return true
-            if (markdownTableRegex.matches(t) && t.count { it == '|' } >= 3) return true
-            return false
-        }
-
         private fun computeIsDiffLineIdx(idx: Int): Boolean {
             val c0 = firstChars[idx]
             val ind = lineIndents[idx]
@@ -4217,14 +4181,6 @@ object StructuredTerminalReader {
                 return false
             }
             return diffLineRegex.containsMatchIn(lines[idx])
-        }
-
-        private fun isDiffLine(line: String): Boolean {
-            val trimmed = line.trimStart()
-            if (trimmed.isEmpty()) return false
-            val c0 = trimmed[0]
-            if (c0 !in '0'..'9' && c0 != '@' && c0 != 'd' && c0 != '+' && c0 != '-' && c0 != 'i') return false
-            return diffLineRegex.containsMatchIn(line)
         }
 
         private fun isJsonStart(trimmed: String): Boolean {
@@ -4515,6 +4471,15 @@ object StructuredTerminalReader {
             c == 'T' || c == 't' || c == '○' || c == '◦' || c == '▸' || c == '▾' || c == '▼' ||
                 c == '•' || c == '●' || c == '⏺' || c == '∴' || c == '✻'
 
+        private fun startsWithModelUnavailable(line: String, ind: Int, c0: Char): Boolean {
+            var pos = ind
+            if (c0 == '●' || c0 == '○' || isSpinnerStartChar(c0)) {
+                pos++
+                while (pos < line.length && line[pos] == ' ') pos++
+            }
+            return line.regionMatches(pos, "Model unavailable", 0, 17, ignoreCase = true)
+        }
+
         private fun computeIsToolHeadIdx(idx: Int): Boolean {
             val c0 = firstChars[idx]
             val ind = lineIndents[idx]
@@ -4523,7 +4488,7 @@ object StructuredTerminalReader {
                 TerminalDialect.CODEX ->
                     CodexTranscriptSpec.isActivityHead(line) ||
                         ((c0 == '✔' || c0 == '✓' || c0 == '✗' || c0 == '✘') && CodexTranscriptSpec.approvalAuditRegex.matches(line)) ||
-                        (("esc to interrupt" in line || "Esc to interrupt" in line) && CodexTranscriptSpec.liveStatusIndicatorRegex.matches(line)) ||
+                        (line.length >= 16 && line.contains("esc to interrupt", ignoreCase = true) && CodexTranscriptSpec.liveStatusIndicatorRegex.matches(line)) ||
                         (isThoughtStartChar(c0) && thoughtRegex.matches(line)) ||
                         (isSpinnerStartChar(c0) && spinnerRegex.matches(line))
                 TerminalDialect.ANTIGRAVITY ->
@@ -4531,7 +4496,7 @@ object StructuredTerminalReader {
                         AntigravityTranscriptSpec.isActionRow(line, ind) ||
                         AntigravityTranscriptSpec.isExpandedToolCallHead(line, ind) ||
                         lineIsMoreActions[idx] ||
-                        ("Model unavailable" in line && AntigravityTranscriptSpec.modelRetryStatusRegex.matches(line)) ||
+                        (startsWithModelUnavailable(line, ind, c0) && AntigravityTranscriptSpec.modelRetryStatusRegex.matches(line)) ||
                         (isSpinnerStartChar(c0) && spinnerRegex.matches(line))
                 TerminalDialect.PI ->
                     ((c0 == 'T' || c0 == 't') && piThoughtHeaderRegex.matches(line)) ||
@@ -4553,48 +4518,6 @@ object StructuredTerminalReader {
                         ((c0 == '●' || c0 == '⏺' || c0 == '•') && toolCallParenRegex.matches(line)) ||
                         (c0 in "REWSUC" && bareToolSummaryRegex.matches(line)) ||
                         lineIsMoreActions[idx] ||
-                        (isSpinnerStartChar(c0) && spinnerRegex.matches(line))
-            }
-        }
-
-        private fun isToolHead(line: String): Boolean {
-            val ind = indentOf(line)
-            if (ind >= line.length) return false
-            val c0 = line[ind]
-            return when (dialect) {
-                TerminalDialect.CODEX ->
-                    CodexTranscriptSpec.isActivityHead(line) ||
-                        ((c0 == '✔' || c0 == '✓' || c0 == '✗' || c0 == '✘') && CodexTranscriptSpec.approvalAuditRegex.matches(line)) ||
-                        (line.contains("esc to interrupt", ignoreCase = true) && CodexTranscriptSpec.liveStatusIndicatorRegex.matches(line)) ||
-                        (isThoughtStartChar(c0) && thoughtRegex.matches(line)) ||
-                        (isSpinnerStartChar(c0) && spinnerRegex.matches(line))
-                TerminalDialect.ANTIGRAVITY ->
-                    AntigravityTranscriptSpec.isThoughtRow(line, ind) ||
-                        AntigravityTranscriptSpec.isActionRow(line, ind) ||
-                        AntigravityTranscriptSpec.isExpandedToolCallHead(line, ind) ||
-                        ((c0 == '…' || c0 == '.') && moreActionsRegex.matches(line)) ||
-                        (line.contains("Model unavailable", ignoreCase = true) && AntigravityTranscriptSpec.modelRetryStatusRegex.matches(line)) ||
-                        (isSpinnerStartChar(c0) && spinnerRegex.matches(line))
-                TerminalDialect.PI ->
-                    ((c0 == 'T' || c0 == 't') && piThoughtHeaderRegex.matches(line)) ||
-                        (c0 == '●' && piToolGroupHeaderRegex.matches(line)) ||
-                        ((c0 == '✓' || c0 == '✔' || c0 == '✗' || c0 == '✘') && piCheckToolRegex.matches(line)) ||
-                        (c0 == '│' && piPipeSummaryRegex.matches(line)) ||
-                        (isThoughtStartChar(c0) && thoughtRegex.matches(line)) ||
-                        AntigravityTranscriptSpec.isActionRow(line, ind) ||
-                        (isSpinnerStartChar(c0) && spinnerRegex.matches(line))
-                TerminalDialect.CLAUDE ->
-                    (isThoughtStartChar(c0) && thoughtRegex.matches(line)) ||
-                        ((c0 == '●' || c0 == '⏺' || c0 == '•') && toolCallParenRegex.matches(line)) ||
-                        AntigravityTranscriptSpec.isActionRow(line, ind) ||
-                        (isSpinnerStartChar(c0) && spinnerRegex.matches(line))
-                else ->
-                    (isThoughtStartChar(c0) && thoughtRegex.matches(line)) ||
-                        AntigravityTranscriptSpec.isActionRow(line, ind) ||
-                        CodexTranscriptSpec.isActivityHead(line) ||
-                        ((c0 == '●' || c0 == '⏺' || c0 == '•') && toolCallParenRegex.matches(line)) ||
-                        (c0 in "REWSUC" && bareToolSummaryRegex.matches(line)) ||
-                        ((c0 == '…' || c0 == '.') && moreActionsRegex.matches(line)) ||
                         (isSpinnerStartChar(c0) && spinnerRegex.matches(line))
             }
         }
@@ -5249,7 +5172,7 @@ object StructuredTerminalReader {
                         if (trimmedLine.isEmpty()) continue
                         val isBoundary = genericPromptRegex.matches(trimmedLine) ||
                             piClickToJumpPromptRegex.matches(trimmedLine) ||
-                            agyToolVerbRegex.matches(trimmedLine) ||
+                            AntigravityTranscriptSpec.actionRowRegex.matches(trimmedLine) ||
                             thoughtRegex.matches(trimmedLine) ||
                             piToolGroupHeaderRegex.matches(trimmedLine) ||
                             piCheckToolRegex.matches(trimmedLine) ||
