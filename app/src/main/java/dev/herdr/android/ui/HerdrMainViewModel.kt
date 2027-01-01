@@ -125,9 +125,53 @@ enum class QueuedDispatchMode(
     val label: String,
     val badgeText: String,
 ) {
-    FOLLOW_UP("本轮结束后自动发", "⏳ 待本轮后自动发送"),
-    MANUAL("暂存待发", "📌 暂存队列"),
+    FOLLOW_UP("本轮结束后自动发", "待本轮后自动发送"),
+    MANUAL("暂存待发", "暂存队列"),
 }
+
+/** Semantic severity/category for floating toast banners, mapped to Material Icons in the UI layer. */
+enum class HerdrToastLevel {
+    INFO,
+    SUCCESS,
+    WARNING,
+    ERROR,
+    QUEUE_AUTO,
+    QUEUE_MANUAL,
+    STEER,
+}
+
+/** Structured toast banner payload with monotonic [id] so repeated identical messages reset auto-dismiss. */
+data class HerdrToastMessage(
+    val text: String,
+    val level: HerdrToastLevel = HerdrToastLevel.INFO,
+    val id: Long = 0L,
+)
+
+private val ERROR_TOAST_KEYWORDS = listOf("失败", "拒绝", "无法")
+private val WARNING_TOAST_KEYWORDS = listOf("警告", "暂停", "请先", "不能为空", "请输入", "确认")
+private val SUCCESS_TOAST_KEYWORDS =
+    listOf(
+        "已发送",
+        "已保存",
+        "已导入",
+        "已导出",
+        "已切换",
+        "已恢复",
+        "已同步",
+        "已释放",
+        "已刷新",
+        "已通过",
+        "已下达",
+        "已将",
+    )
+
+internal fun inferToastLevel(message: String): HerdrToastLevel =
+    when {
+        ERROR_TOAST_KEYWORDS.any { message.contains(it) } -> HerdrToastLevel.ERROR
+        WARNING_TOAST_KEYWORDS.any { message.contains(it) } -> HerdrToastLevel.WARNING
+        SUCCESS_TOAST_KEYWORDS.any { message.contains(it) } -> HerdrToastLevel.SUCCESS
+        else -> HerdrToastLevel.INFO
+    }
 
 data class QueuedPromptItem(
     val id: String =
@@ -233,8 +277,9 @@ class HerdrMainViewModel(
     private val _mobilePtyTargetCols = MutableStateFlow(68)
     val mobilePtyTargetCols: StateFlow<Int> = _mobilePtyTargetCols.asStateFlow()
 
-    private val _toastBanner = MutableStateFlow<String?>(null)
-    val toastBanner: StateFlow<String?> = _toastBanner.asStateFlow()
+    private val toastSequence = AtomicLong(0L)
+    private val _toastBanner = MutableStateFlow<HerdrToastMessage?>(null)
+    val toastBanner: StateFlow<HerdrToastMessage?> = _toastBanner.asStateFlow()
 
     private val _zeroTierOverlayState = MutableStateFlow(ZeroTierOverlayState())
     val zeroTierOverlayState: StateFlow<ZeroTierOverlayState> = _zeroTierOverlayState.asStateFlow()
@@ -306,7 +351,7 @@ class HerdrMainViewModel(
             scope = HerdrKeepAliveCoordinator.processScope,
             connectionState = controller.connectionState,
             sessionProvider = { addr -> _activeSession.value?.takeIf { it.address == addr } },
-            onToast = { msg -> _toastBanner.value = msg },
+            onToast = { msg -> postToast(msg, inferToastLevel(msg)) },
         )
     }
 
@@ -552,8 +597,23 @@ class HerdrMainViewModel(
             }
     }
 
-    fun showBanner(message: String) {
-        _toastBanner.value = message
+    fun showBanner(
+        message: String,
+        level: HerdrToastLevel = inferToastLevel(message),
+    ) {
+        postToast(message, level)
+    }
+
+    private fun postToast(
+        text: String,
+        level: HerdrToastLevel = HerdrToastLevel.INFO,
+    ) {
+        _toastBanner.value =
+            HerdrToastMessage(
+                text = text,
+                level = level,
+                id = toastSequence.incrementAndGet(),
+            )
     }
 
     fun initializeFromContext(
@@ -631,7 +691,7 @@ class HerdrMainViewModel(
             val savedZtSecret = store.getZeroTierIdentitySecret()
             val savedZtPlanetPath = sp.getString("zt_custom_planet_path", "")
             if (store.consumeCorruptionNotice()) {
-                _toastBanner.value = "密钥安全存储已重置，请重新导入 SSH 私钥与 ZeroTier 身份凭据"
+                postToast("密钥安全存储已重置，请重新导入 SSH 私钥与 ZeroTier 身份凭据", HerdrToastLevel.WARNING)
             }
             _mobilePtyTargetCols.value = sp.getInt("mobile_pty_target_cols", 68)
             val savedHostClean = savedHost?.trim()?.takeIf { it.isNotBlank() && !it.startsWith("demo://") }
@@ -948,23 +1008,23 @@ class HerdrMainViewModel(
     fun importZeroTierIdentity(secretText: String) {
         val trimmed = secretText.trim()
         if (trimmed.isBlank()) {
-            _toastBanner.value = "identity.secret 内容不能为空"
+            postToast("identity.secret 内容不能为空", HerdrToastLevel.WARNING)
             return
         }
         viewModelScope.launch {
             val transport = ZeroTierOverlayRegistry.transport
             if (transport == null) {
                 updateProfile { it.copy(zeroTierIdentitySecret = trimmed) }
-                _toastBanner.value = "已保存 Identity Secret，将在启动内置 ZeroTier 时生效"
+                postToast("已保存 Identity Secret，将在启动内置 ZeroTier 时生效", HerdrToastLevel.SUCCESS)
                 return@launch
             }
             transport
                 .importIdentitySecret(trimmed)
                 .onSuccess { nodeId ->
                     updateProfile { it.copy(zeroTierIdentitySecret = trimmed) }
-                    _toastBanner.value = "已导入 ZeroTier 节点身份：$nodeId"
+                    postToast("已导入 ZeroTier 节点身份：$nodeId", HerdrToastLevel.SUCCESS)
                 }.onFailure { err ->
-                    _toastBanner.value = "导入 Identity 失败：${err.message}"
+                    postToast("导入 Identity 失败：${err.message}", HerdrToastLevel.ERROR)
                 }
         }
     }
@@ -977,7 +1037,7 @@ class HerdrMainViewModel(
                 if (saved.isNotBlank()) {
                     onExported(saved)
                 } else {
-                    _toastBanner.value = "请先启动一次内置 ZeroTier 节点以生成身份"
+                    postToast("请先启动一次内置 ZeroTier 节点以生成身份", HerdrToastLevel.WARNING)
                 }
                 return@launch
             }
@@ -985,9 +1045,9 @@ class HerdrMainViewModel(
                 .exportIdentitySecret()
                 .onSuccess { secret ->
                     onExported(secret)
-                    _toastBanner.value = "已导出当前节点 identity.secret"
+                    postToast("已导出当前节点 identity.secret", HerdrToastLevel.SUCCESS)
                 }.onFailure { err ->
-                    _toastBanner.value = "导出 Identity 失败：${err.message}"
+                    postToast("导出 Identity 失败：${err.message}", HerdrToastLevel.ERROR)
                 }
         }
     }
@@ -999,16 +1059,16 @@ class HerdrMainViewModel(
         viewModelScope.launch {
             val transport = ZeroTierOverlayRegistry.transport
             if (transport == null) {
-                _toastBanner.value = "ZeroTier 引擎尚未初始化"
+                postToast("ZeroTier 引擎尚未初始化", HerdrToastLevel.WARNING)
                 return@launch
             }
             transport
                 .importCustomPlanet(bytes, fileName)
                 .onSuccess { planetPath ->
                     updateProfile { it.copy(zeroTierCustomPlanetPath = planetPath) }
-                    _toastBanner.value = "已切换为自定义 Planet：$fileName (${bytes.size} B)"
+                    postToast("已切换为自定义 Planet：$fileName (${bytes.size} B)", HerdrToastLevel.SUCCESS)
                 }.onFailure { err ->
-                    _toastBanner.value = "导入 Planet 失败：${err.message}"
+                    postToast("导入 Planet 失败：${err.message}", HerdrToastLevel.ERROR)
                 }
         }
     }
@@ -1020,9 +1080,9 @@ class HerdrMainViewModel(
                 .resetToBuiltInPlanet()
                 .onSuccess {
                     updateProfile { it.copy(zeroTierCustomPlanetPath = "") }
-                    _toastBanner.value = "已恢复内置/默认 Planet"
+                    postToast("已恢复内置/默认 Planet", HerdrToastLevel.SUCCESS)
                 }.onFailure { err ->
-                    _toastBanner.value = "恢复内置 Planet 失败：${err.message}"
+                    postToast("恢复内置 Planet 失败：${err.message}", HerdrToastLevel.ERROR)
                 }
         }
     }
@@ -1053,7 +1113,7 @@ class HerdrMainViewModel(
                                     statusMessage = "已是最新版本 (v$currentVer · 仓库暂无已发布 Release)",
                                 )
                             if (!silentIfUpToDate) {
-                                _toastBanner.value = "当前已是最新版本 v$currentVer"
+                                postToast("当前已是最新版本 v$currentVer", HerdrToastLevel.SUCCESS)
                             }
                         } else if (AppUpdateManager.isNewerVersion(release.versionName, currentVer)) {
                             _appUpdateState.value =
@@ -1063,7 +1123,7 @@ class HerdrMainViewModel(
                                     downloadProgressPercent = 0,
                                     statusMessage = "发现新版本 ${release.tagName} (${release.releaseTitle})",
                                 )
-                            _toastBanner.value = "发现新版本 ${release.tagName}，可点击一键更新（保留全部现有配置）"
+                            postToast("发现新版本 ${release.tagName}，可点击一键更新（保留全部现有配置）", HerdrToastLevel.INFO)
                         } else {
                             _appUpdateState.value =
                                 _appUpdateState.value.copy(
@@ -1072,7 +1132,7 @@ class HerdrMainViewModel(
                                     statusMessage = "当前已是最新版本 v$currentVer (远端最新 ${release.tagName})",
                                 )
                             if (!silentIfUpToDate) {
-                                _toastBanner.value = "当前已是最新版本 v$currentVer"
+                                postToast("当前已是最新版本 v$currentVer", HerdrToastLevel.SUCCESS)
                             }
                         }
                     }.onFailure { err ->
@@ -1082,7 +1142,7 @@ class HerdrMainViewModel(
                                 statusMessage = "检查更新失败：${err.message ?: "网络异常"}",
                             )
                         if (!silentIfUpToDate) {
-                            _toastBanner.value = "检查更新失败：${err.message}"
+                            postToast("检查更新失败：${err.message}", HerdrToastLevel.ERROR)
                         }
                     }
             }
@@ -1101,7 +1161,7 @@ class HerdrMainViewModel(
         }
         val release = currentState.latestRelease
         if (release == null || release.apkDownloadUrl.isBlank()) {
-            _toastBanner.value = "该版本 Release 未包含 APK 安装包"
+            postToast("该版本 Release 未包含 APK 安装包", HerdrToastLevel.WARNING)
             return
         }
         updateJob?.cancel()
@@ -1136,7 +1196,7 @@ class HerdrMainViewModel(
                                 status = UpdateStatus.ERROR,
                                 statusMessage = "下载更新包失败：${err.message}",
                             )
-                        _toastBanner.value = "下载更新失败：${err.message}"
+                        postToast("下载更新失败：${err.message}", HerdrToastLevel.ERROR)
                     }
             }
     }
@@ -1149,10 +1209,10 @@ class HerdrMainViewModel(
             .installDownloadedApk(context, apkFile)
             .onSuccess { launchedInstaller ->
                 if (!launchedInstaller) {
-                    _toastBanner.value = "请先开启「允许安装未知应用」权限，返回后再次点击「安装更新」"
+                    postToast("请先开启「允许安装未知应用」权限，返回后再次点击「安装更新」", HerdrToastLevel.WARNING)
                 }
             }.onFailure { err ->
-                _toastBanner.value = "拉起系统安装器失败：${err.message}"
+                postToast("拉起系统安装器失败：${err.message}", HerdrToastLevel.ERROR)
             }
     }
 
@@ -1215,9 +1275,9 @@ class HerdrMainViewModel(
                         when {
                             blockedList.isNotEmpty() -> {
                                 val names = blockedList.take(2).joinToString("、") { it.name ?: it.address }
-                                "⚠️ ${blockedList.size} 个等你拍板 ($names)"
+                                "${blockedList.size} 个等你拍板 ($names)"
                             }
-                            unackedDoneCount > 0 -> "✓ $unackedDoneCount 个刚完成待派活 · $workingCount 个运行中"
+                            unackedDoneCount > 0 -> "$unackedDoneCount 个刚完成待派活 · $workingCount 个运行中"
                             workingCount > 0 -> "Herdr 牧群运行中 · $workingCount 个 Agent 正在工作"
                             else -> "Herdr 牧群在线 · 共 $termCount 个终端待命"
                         }
@@ -1351,14 +1411,16 @@ class HerdrMainViewModel(
                         if (candidate != _profile.value) {
                             _profile.value = candidate
                             saveProfile(candidate)
-                            _toastBanner.value =
+                            postToast(
                                 if (candidate.useBuiltInZeroTier) {
                                     "后台保活已切换至 ZeroTier 并恢复连接"
                                 } else {
                                     "后台保活已切换至 LAN 直连并恢复连接"
-                                }
+                                },
+                                HerdrToastLevel.SUCCESS,
+                            )
                         } else {
-                            _toastBanner.value = "后台保活已自动恢复远端连接"
+                            postToast("后台保活已自动恢复远端连接", HerdrToastLevel.SUCCESS)
                         }
                         val savedSummary = _activeTerminalSummary.value
                         if (savedSummary != null) {
@@ -1471,13 +1533,13 @@ class HerdrMainViewModel(
                             host = ztHost,
                             useBuiltInZeroTier = true,
                         )
-                    _toastBanner.value = "局域网未响应，已自动切换至内置 ZeroTier 尝试连接..."
+                    postToast("局域网未响应，已自动切换至内置 ZeroTier 尝试连接...", HerdrToastLevel.INFO)
                     val ztResult = controller.connect(ztProfile)
                     if (ztResult.isSuccess) {
                         _profile.value = ztProfile
                         saveProfile(ztProfile)
                         syncKeepAliveNotification()
-                        _toastBanner.value = "已通过 ZeroTier 自动连入远端牧群"
+                        postToast("已通过 ZeroTier 自动连入远端牧群", HerdrToastLevel.SUCCESS)
                         return@launch
                     }
                 }
@@ -1512,7 +1574,7 @@ class HerdrMainViewModel(
             runCatching { previousSession?.detach() }
             controller.disconnect()
             syncKeepAliveNotification()
-            _toastBanner.value = "已安全断开手机端连接（远端终端与 Agent 继续保持运行）"
+            postToast("已安全断开手机端连接（远端终端与 Agent 继续保持运行）", HerdrToastLevel.INFO)
         }
     }
 
@@ -1522,8 +1584,8 @@ class HerdrMainViewModel(
                 .refreshTerminals()
                 .onSuccess {
                     syncKeepAliveNotification()
-                    _toastBanner.value = "已刷新 ${it.size} 个在线终端"
-                }.onFailure { _toastBanner.value = "刷新失败：${it.message}" }
+                    postToast("已刷新 ${it.size} 个在线终端", HerdrToastLevel.SUCCESS)
+                }.onFailure { postToast("刷新失败：${it.message}", HerdrToastLevel.ERROR) }
         }
     }
 
@@ -1570,19 +1632,21 @@ class HerdrMainViewModel(
                         syncKeepAliveNotification()
                         selectTab(WorkspaceTab.TERMINAL)
                         val curCols = session.dimensions.value.first
-                        _toastBanner.value =
+                        postToast(
                             if (curCols <= 88) {
                                 "已连接 ${summary.address}（当前保持手机 PTY 宽度 ${curCols}列，切后台不断流）"
                             } else if (initialMode == AttachMode.OBSERVE) {
                                 "已进入 ${summary.address} 只读模式（${summary.cols}×${summary.rows}，后台保活中）"
                             } else {
                                 "已进入 ${summary.address} 互动接管模式（后台保活中）"
-                            }
+                            },
+                            HerdrToastLevel.SUCCESS,
+                        )
                     }.onFailure { err ->
                         if (attachGeneration.get() == token && _activeSession.value == null) {
                             _activeTerminalSummary.value = null
                         }
-                        _toastBanner.value = "打开终端流失败：${err.message}"
+                        postToast("打开终端流失败：${err.message}", HerdrToastLevel.ERROR)
                     }
             }
     }
@@ -1620,9 +1684,9 @@ class HerdrMainViewModel(
                 .onSuccess {
                     val orig = _savedDesktopDims.value[session.address]
                     val origHint = if (orig != null) "（点「释放」还原 ${orig.first}×${orig.second}）" else ""
-                    _toastBanner.value = "已同步 ${session.address} 列宽为 $clampedCols×${safeRows}$origHint"
+                    postToast("已同步 ${session.address} 列宽为 $clampedCols×${safeRows}$origHint", HerdrToastLevel.SUCCESS)
                 }.onFailure { err ->
-                    _toastBanner.value = "PTY 宽度同步失败：${err.message}"
+                    postToast("PTY 宽度同步失败：${err.message}", HerdrToastLevel.ERROR)
                 }
         }
     }
@@ -1644,9 +1708,9 @@ class HerdrMainViewModel(
             modeBeforePtyResize = null
             resizeRes
                 .onSuccess {
-                    _toastBanner.value = "已释放 ${session.address} PTY 并还原桌面尺寸 $origCols×$origRows"
+                    postToast("已释放 ${session.address} PTY 并还原桌面尺寸 $origCols×$origRows", HerdrToastLevel.SUCCESS)
                 }.onFailure { err ->
-                    _toastBanner.value = "释放 PTY 失败：${err.message}"
+                    postToast("释放 PTY 失败：${err.message}", HerdrToastLevel.ERROR)
                 }
         }
     }
@@ -1664,15 +1728,17 @@ class HerdrMainViewModel(
             result
                 .onSuccess {
                     lastDesiredAttachMode = next
-                    _toastBanner.value =
+                    postToast(
                         if (next == AttachMode.OBSERVE) {
                             "已切换为只读观看模式"
                         } else {
                             "已切换为接管模式（可输入与发送按键）"
-                        }
+                        },
+                        HerdrToastLevel.INFO,
+                    )
                 }.onFailure { err ->
                     if (err is CancellationException) throw err
-                    _toastBanner.value = "切换模式失败：${err.message ?: err.javaClass.simpleName}"
+                    postToast("切换模式失败：${err.message ?: err.javaClass.simpleName}", HerdrToastLevel.ERROR)
                 }
         }
     }
@@ -1738,9 +1804,9 @@ class HerdrMainViewModel(
                                     sentAtTurn = summary.turn,
                                 )
                         )
-                        _toastBanner.value = "✓ 已向 ${summary.address} 发送批示：$displayLabel"
+                        postToast("已向 ${summary.address} 发送批示：$displayLabel", HerdrToastLevel.SUCCESS)
                     }.onFailure { err ->
-                        _toastBanner.value = "发送失败：${err.message}"
+                        postToast("发送失败：${err.message}", HerdrToastLevel.ERROR)
                     }
             }
             return
@@ -1772,12 +1838,12 @@ class HerdrMainViewModel(
                                         sentAtTurn = summary.turn,
                                     )
                             )
-                            _toastBanner.value = "✓ 已向 ${summary.address} 下达批示：$displayLabel"
+                            postToast("已向 ${summary.address} 下达批示：$displayLabel", HerdrToastLevel.SUCCESS)
                         }.onFailure { err ->
-                            _toastBanner.value = "发送失败：${err.message}"
+                            postToast("发送失败：${err.message}", HerdrToastLevel.ERROR)
                         }
                 }.onFailure { err ->
-                    _toastBanner.value = "无法连接 ${summary.address}：${err.message}"
+                    postToast("无法连接 ${summary.address}：${err.message}", HerdrToastLevel.ERROR)
                 }
         }
     }
@@ -1790,7 +1856,7 @@ class HerdrMainViewModel(
         val session = _activeSession.value
         val curSummary = _activeTerminalSummary.value
         if (session == null || curSummary == null) {
-            _toastBanner.value = "请先打开一个终端再上传图片"
+            postToast("请先打开一个终端再上传图片", HerdrToastLevel.WARNING)
             return
         }
         val targetAddress = session.address
@@ -1822,7 +1888,7 @@ class HerdrMainViewModel(
                             if (it.id == attachmentId) it.copy(uploading = false, error = errMsg) else it
                         }
                     }
-                    _toastBanner.value = "图片处理失败：$errMsg"
+                    postToast("图片处理失败：$errMsg", HerdrToastLevel.ERROR)
                     continue
                 }
 
@@ -1861,7 +1927,7 @@ class HerdrMainViewModel(
                                 if (it.id == attachmentId) it.copy(uploading = false, error = errMsg) else it
                             }
                         }
-                        _toastBanner.value = "图片上传失败：$errMsg"
+                        postToast("图片上传失败：$errMsg", HerdrToastLevel.ERROR)
                     }
             }
         }
@@ -1893,7 +1959,7 @@ class HerdrMainViewModel(
         val curSummary = _activeTerminalSummary.value
         val attachments = _composerStatesByAddress.value[address]?.stagedAttachments.orEmpty()
         if (attachments.any { it.uploading }) {
-            _toastBanner.value = "图片正在上传中，请稍候…"
+            postToast("图片正在上传中，请稍候…", HerdrToastLevel.INFO)
             return
         }
         val ready = attachments.filter { !it.remotePath.isNullOrBlank() }
@@ -1929,7 +1995,7 @@ class HerdrMainViewModel(
                             val receiptLabel =
                                 listOf(
                                     text.trim(),
-                                    ready.joinToString(" ") { "[📎 ${it.displayName}]" },
+                                    ready.joinToString(" ") { "[附件 ${it.displayName}]" },
                                 ).filter { it.isNotEmpty() }.joinToString(" ")
                             DispatchedReceipt(
                                 address = address,
@@ -1951,12 +2017,14 @@ class HerdrMainViewModel(
                     if (receipt != null) {
                         _dispatchedReceipts.value = _dispatchedReceipts.value + (address to receipt)
                     }
-                    _toastBanner.value =
+                    postToast(
                         if (submitWithEnter) {
-                            "✓ 已发送 ${targetPaths.size} 张图片与指令给 $address"
+                            "已发送 ${targetPaths.size} 张图片与指令给 $address"
                         } else {
-                            "✓ 已将 ${targetPaths.size} 张图片路径填入 $address 输入框"
-                        }
+                            "已将 ${targetPaths.size} 张图片路径填入 $address 输入框"
+                        },
+                        HerdrToastLevel.SUCCESS,
+                    )
                     if (submitWithEnter) {
                         delay(400)
                         controller.refreshTerminals()
@@ -1972,7 +2040,7 @@ class HerdrMainViewModel(
                             errorMessage = errMsg,
                         ),
                     )
-                    _toastBanner.value = errMsg
+                    postToast(errMsg, HerdrToastLevel.ERROR)
                 }
         }
     }
@@ -2026,7 +2094,7 @@ class HerdrMainViewModel(
                     if (receipt != null) {
                         _dispatchedReceipts.value = _dispatchedReceipts.value + (address to receipt)
                     }
-                    _toastBanner.value = "✓ 已发送给 $address"
+                    postToast("已发送给 $address", HerdrToastLevel.SUCCESS)
                     delay(400)
                     controller.refreshTerminals()
                     delay(1400)
@@ -2040,7 +2108,7 @@ class HerdrMainViewModel(
                             errorMessage = errMsg,
                         ),
                     )
-                    _toastBanner.value = errMsg
+                    postToast(errMsg, HerdrToastLevel.ERROR)
                 }
         }
     }
@@ -2059,7 +2127,7 @@ class HerdrMainViewModel(
         val curSummary = _activeTerminalSummary.value
         val attachments = _composerStatesByAddress.value[address]?.stagedAttachments.orEmpty()
         if (attachments.any { it.uploading }) {
-            _toastBanner.value = "图片正在上传中，请稍候…"
+            postToast("图片正在上传中，请稍候…", HerdrToastLevel.INFO)
             return
         }
         val (nextStates, item) =
@@ -2081,12 +2149,11 @@ class HerdrMainViewModel(
         ) {
             sawWorkingByAddress[address] = true
         }
-        _toastBanner.value =
-            if (mode == QueuedDispatchMode.FOLLOW_UP) {
-                "⏳ 已加入待发队列，本轮结束后将自动发送"
-            } else {
-                "📌 已放入待发队列"
-            }
+        if (mode == QueuedDispatchMode.FOLLOW_UP) {
+            postToast("已加入待发队列，本轮结束后将自动发送", HerdrToastLevel.QUEUE_AUTO)
+        } else {
+            postToast("已放入待发队列", HerdrToastLevel.QUEUE_MANUAL)
+        }
     }
 
     fun sendQueuedPromptNow(
@@ -2221,7 +2288,7 @@ class HerdrMainViewModel(
                 if (!latestScreen.isNullOrBlank() &&
                     StructuredTerminalReader.hasInteractiveDialogOnScreen(latestScreen, termSummary)
                 ) {
-                    _toastBanner.value = "终端存在待处理交互面板，已暂停队列自动发送"
+                    postToast("终端存在待处理交互面板，已暂停队列自动发送", HerdrToastLevel.WARNING)
                     queueDispatchJobs.remove(address)
                     return@launch
                 }
@@ -2262,7 +2329,7 @@ class HerdrMainViewModel(
         val receiptLabel =
             buildList {
                 if (item.text.isNotBlank()) add(item.text)
-                item.attachmentNames.forEach { add("[📎 $it]") }
+                item.attachmentNames.forEach { add("[附件 $it]") }
             }.joinToString(" ")
 
         val activeSess = _activeSession.value?.takeIf { it.address == address }
@@ -2329,12 +2396,11 @@ class HerdrMainViewModel(
                     if (receipt != null) {
                         _dispatchedReceipts.value = _dispatchedReceipts.value + (address to receipt)
                     }
-                    _toastBanner.value =
-                        if (isSteer) {
-                            "⚡ 已立即插话发送给 $address"
-                        } else {
-                            "✓ 队列自动续发给 $address"
-                        }
+                    if (isSteer) {
+                        postToast("已立即插话发送给 $address", HerdrToastLevel.STEER)
+                    } else {
+                        postToast("队列自动续发给 $address", HerdrToastLevel.SUCCESS)
+                    }
                     delay(400)
                     controller.refreshTerminals()
                     delay(1400)
@@ -2349,7 +2415,7 @@ class HerdrMainViewModel(
                             errorMessage = errMsg,
                         ),
                     )
-                    _toastBanner.value = "队列发送失败：$errMsg"
+                    postToast("队列发送失败：$errMsg", HerdrToastLevel.ERROR)
                 }
         }
     }
@@ -2849,7 +2915,7 @@ class HerdrMainViewModel(
                         _transcriptStatesByAddress.value = _transcriptStatesByAddress.value + (
                             address to latest.copy(isLoadingEarlier = false)
                         )
-                        _toastBanner.value = "加载更早轮次失败：${err.message}"
+                        postToast("加载更早轮次失败：${err.message}", HerdrToastLevel.ERROR)
                     }
             }
         }
@@ -2891,7 +2957,7 @@ class HerdrMainViewModel(
                     _transcriptStatesByAddress.value = _transcriptStatesByAddress.value + (
                         address to latest.copy(loadingSteps = latest.loadingSteps - stepIndex)
                     )
-                    _toastBanner.value = "读取步骤 #$stepIndex 输出失败：${err.message}"
+                    postToast("读取步骤 #$stepIndex 输出失败：${err.message}", HerdrToastLevel.ERROR)
                 }
         }
     }
@@ -2988,7 +3054,7 @@ class HerdrMainViewModel(
     fun sendBtwQuestion(question: String) {
         val cleanQuestion = question.trim()
         if (cleanQuestion.isEmpty()) {
-            _toastBanner.value = "请输入 /btw 问题内容"
+            postToast("请输入 /btw 问题内容", HerdrToastLevel.WARNING)
             return
         }
         val session = _activeSession.value ?: return
@@ -3160,7 +3226,7 @@ class HerdrMainViewModel(
                 runCatching { session.setMode(AttachMode.TAKEOVER) }
             }
             session.sendSpecialKey(keyName).onFailure { err ->
-                _toastBanner.value = err.message ?: "按键发送被拒绝"
+                postToast(err.message ?: "按键发送被拒绝", HerdrToastLevel.ERROR)
             }
         }
     }
@@ -3171,7 +3237,7 @@ class HerdrMainViewModel(
         if (lastInterruptTargetAddress != session.address || now - lastInterruptTapMs > 2500L) {
             lastInterruptTargetAddress = session.address
             lastInterruptTapMs = now
-            _toastBanner.value = "再按一次 CTRL+C 确认中断 ${session.address}"
+            postToast("再按一次 CTRL+C 确认中断 ${session.address}", HerdrToastLevel.WARNING)
             return
         }
         lastInterruptTapMs = 0L
@@ -3181,8 +3247,8 @@ class HerdrMainViewModel(
             }
             session
                 .interrupt()
-                .onSuccess { _toastBanner.value = "已向 ${session.address} 发送中断指令" }
-                .onFailure { _toastBanner.value = "中断失败：${it.message}" }
+                .onSuccess { postToast("已向 ${session.address} 发送中断指令", HerdrToastLevel.SUCCESS) }
+                .onFailure { postToast("中断失败：${it.message}", HerdrToastLevel.ERROR) }
         }
     }
 

@@ -9,7 +9,6 @@ import android.os.PersistableBundle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,6 +16,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -39,8 +40,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
@@ -96,15 +101,20 @@ import dev.herdr.android.connection.ZeroTierNodePhase
 import dev.herdr.android.connection.ZeroTierOverlayState
 import dev.herdr.android.protocol.AttachMode
 import dev.herdr.android.service.HerdrKeepAliveCoordinator
+import dev.herdr.android.ui.components.HerdrActionButton
 import dev.herdr.android.ui.components.HerdrButton
 import dev.herdr.android.ui.components.HerdrButtonKind
 import dev.herdr.android.ui.components.HerdrCompactActionTarget
 import dev.herdr.android.ui.components.HerdrIconButton
+import dev.herdr.android.ui.components.HerdrIcons
 import dev.herdr.android.ui.components.HerdrShapes
+import dev.herdr.android.ui.components.HerdrSingleLineInputContainer
 import dev.herdr.android.ui.components.HerdrToggleRow
 import dev.herdr.android.ui.components.OneLine
 import dev.herdr.android.ui.components.StatusDot
+import dev.herdr.android.ui.components.StatusIndicatorShape
 import dev.herdr.android.ui.fleet.FleetInboxPane
+import dev.herdr.android.ui.theme.HerdrAnimatedVisibility
 import dev.herdr.android.ui.theme.HerdrColors
 import dev.herdr.android.ui.theme.HerdrThemePreset
 import dev.herdr.android.ui.theme.HerdrThemeSlot
@@ -116,6 +126,7 @@ import dev.herdr.android.ui.theme.formatColorHex
 import dev.herdr.android.ui.theme.hsvToColor
 import dev.herdr.android.ui.theme.palette
 import dev.herdr.android.ui.theme.parseHexColorOrNull
+import dev.herdr.android.ui.theme.withTabularNums
 import dev.herdr.android.ui.workbench.AgentWorkbenchPane
 import dev.herdr.android.update.AppUpdateState
 import dev.herdr.android.update.UpdateStatus
@@ -213,7 +224,7 @@ private fun UpdateBannerOverlay(
                     appUpdateState.status == UpdateStatus.DOWNLOADING ||
                     appUpdateState.status == UpdateStatus.READY_TO_INSTALL
             )
-    AnimatedVisibility(visible = showUpdate) {
+    HerdrAnimatedVisibility(visible = showUpdate) {
         val rel = appUpdateState.latestRelease
         Row(
             modifier =
@@ -225,7 +236,12 @@ private fun UpdateBannerOverlay(
                     .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            StatusDot(HerdrColors.Done, 7.dp)
+            StatusDot(
+                color = HerdrColors.Done,
+                size = 7.dp,
+                shape = StatusIndicatorShape.CHECK_BADGE,
+                contentDescription = "新版本状态",
+            )
             Spacer(modifier = Modifier.width(10.dp))
             OneLine(
                 text =
@@ -234,7 +250,7 @@ private fun UpdateBannerOverlay(
                         UpdateStatus.READY_TO_INSTALL -> "${rel?.tagName.orEmpty()} 已下载，可安装"
                         else -> "新版本 ${rel?.tagName.orEmpty()} 可用"
                     },
-                style = HerdrType.Label,
+                style = HerdrType.TabularLabel,
                 color = HerdrColors.Foreground,
                 modifier = Modifier.weight(1f),
             )
@@ -258,15 +274,17 @@ private fun ToastBannerOverlay(
 ) {
     val toastBanner by viewModel.toastBanner.collectAsState()
     LaunchedEffect(toastBanner) {
-        if (toastBanner != null) {
-            delay((2200L + (toastBanner?.length ?: 0) * 45L).coerceAtMost(6000L))
+        val current = toastBanner
+        if (current != null) {
+            delay((2200L + current.text.length * 45L).coerceAtMost(6000L))
             viewModel.clearBanner()
         }
     }
 
     // Snackbar-style toast: floats above content, never pushes layout.
-    AnimatedVisibility(
+    HerdrAnimatedVisibility(
         visible = toastBanner != null,
+        floating = true,
         modifier =
             modifier.padding(
                 start = 16.dp,
@@ -274,7 +292,16 @@ private fun ToastBannerOverlay(
                 bottom = if (isTerminalTab) 132.dp else 24.dp,
             ),
     ) {
-        val msg = toastBanner.orEmpty()
+        val current = toastBanner
+        val msg = current?.text.orEmpty()
+        val toastIcon =
+            when (current?.level) {
+                HerdrToastLevel.SUCCESS -> Icons.Default.Check
+                HerdrToastLevel.WARNING, HerdrToastLevel.ERROR -> Icons.Default.Warning
+                HerdrToastLevel.QUEUE_AUTO, HerdrToastLevel.QUEUE_MANUAL -> HerdrIcons.ClockQueue
+                HerdrToastLevel.STEER -> HerdrIcons.Bolt
+                HerdrToastLevel.INFO, null -> Icons.Default.Info
+            }
         Row(
             modifier =
                 Modifier
@@ -285,7 +312,14 @@ private fun ToastBannerOverlay(
                     .clickable(role = Role.Button) { viewModel.clearBanner() }
                     .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            Icon(
+                imageVector = toastIcon,
+                contentDescription = null,
+                tint = HerdrColors.Canvas,
+                modifier = Modifier.size(16.dp),
+            )
             Text(
                 text = msg,
                 style = HerdrType.Label,
@@ -733,7 +767,7 @@ private fun ConnectionAndDiagnosticsPane(
                     }
                 }
 
-                AnimatedVisibility(visible = showQuickTargetOverride && !isPreview) {
+                HerdrAnimatedVisibility(visible = showQuickTargetOverride && !isPreview) {
                     Row(
                         modifier =
                             Modifier
@@ -894,62 +928,68 @@ private fun ConnectionAndDiagnosticsPane(
 
             // Primary Action Buttons Row (4-State Machine: Disconnected / Connecting / Failed / Connected)
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 when (connectionState) {
                     is ConnectionState.Connected -> {
-                        Box(
+                        HerdrActionButton(
+                            background = HerdrColors.Accent,
+                            onClick = onJumpToAgents,
                             modifier =
                                 Modifier
                                     .weight(1.35f)
-                                    .height(46.dp)
-                                    .clip(RoundedCornerShape(11.dp))
-                                    .background(HerdrColors.Accent)
-                                    .clickable(role = Role.Button) { onJumpToAgents() }
-                                    .padding(horizontal = 12.dp),
-                            contentAlignment = Alignment.Center,
+                                    .fillMaxHeight(),
                         ) {
                             Text(
                                 text = "回到牧群 · $agentCount",
+                                style =
+                                    HerdrType.TabularLabel.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.5.sp,
+                                    ),
                                 color = HerdrColors.OnAccent,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.5.sp,
                                 softWrap = false,
                                 maxLines = 1,
                             )
                         }
 
-                        Box(
-                            modifier =
-                                Modifier
-                                    .height(46.dp)
-                                    .clip(RoundedCornerShape(11.dp))
-                                    .background(HerdrColors.Raised)
-                                    .clickable(role = Role.Button) { onRefreshTerminals() }
-                                    .padding(horizontal = 14.dp),
-                            contentAlignment = Alignment.Center,
+                        HerdrActionButton(
+                            background = HerdrColors.Raised,
+                            onClick = onRefreshTerminals,
+                            contentPadding = PaddingValues(start = 12.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
+                            modifier = Modifier.fillMaxHeight(),
                         ) {
-                            Text(
-                                text = "↻ 同步",
-                                color = HerdrColors.Foreground,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 13.sp,
-                                softWrap = false,
-                                maxLines = 1,
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Refresh,
+                                    contentDescription = null,
+                                    tint = HerdrColors.Foreground,
+                                    modifier = Modifier.size(15.dp),
+                                )
+                                Text(
+                                    text = "同步",
+                                    color = HerdrColors.Foreground,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 13.sp,
+                                    softWrap = false,
+                                    maxLines = 1,
+                                )
+                            }
                         }
 
-                        Box(
-                            modifier =
-                                Modifier
-                                    .height(46.dp)
-                                    .clip(RoundedCornerShape(11.dp))
-                                    .background(HerdrColors.BlockedSubtle)
-                                    .clickable(role = Role.Button) { onDisconnect() }
-                                    .padding(horizontal = 14.dp),
-                            contentAlignment = Alignment.Center,
+                        HerdrActionButton(
+                            background = HerdrColors.BlockedSubtle,
+                            onClick = onDisconnect,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                            modifier = Modifier.fillMaxHeight(),
                         ) {
                             Text(
                                 text = "断开",
@@ -963,36 +1003,33 @@ private fun ConnectionAndDiagnosticsPane(
                     }
 
                     is ConnectionState.Connecting -> {
-                        Box(
+                        HerdrActionButton(
+                            background = HerdrColors.WorkingSubtle,
+                            onClick = null,
                             modifier =
                                 Modifier
                                     .weight(1.35f)
-                                    .height(46.dp)
-                                    .clip(RoundedCornerShape(11.dp))
-                                    .background(HerdrColors.WorkingSubtle)
-                                    .padding(horizontal = 12.dp),
-                            contentAlignment = Alignment.Center,
+                                    .fillMaxHeight(),
                         ) {
                             Text(
                                 text = "正在握手 (${connectionState.activeStage.stepNumber}/4) · ${connectionState.activeStage.title}",
+                                style =
+                                    HerdrType.TabularLabel.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.5.sp,
+                                    ),
                                 color = HerdrColors.Working,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.5.sp,
                                 softWrap = false,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
 
-                        Box(
-                            modifier =
-                                Modifier
-                                    .height(46.dp)
-                                    .clip(RoundedCornerShape(11.dp))
-                                    .background(HerdrColors.BlockedSubtle)
-                                    .clickable(role = Role.Button) { onDisconnect() }
-                                    .padding(horizontal = 16.dp),
-                            contentAlignment = Alignment.Center,
+                        HerdrActionButton(
+                            background = HerdrColors.BlockedSubtle,
+                            onClick = onDisconnect,
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                            modifier = Modifier.fillMaxHeight(),
                         ) {
                             Text(
                                 text = "取消",
@@ -1006,16 +1043,13 @@ private fun ConnectionAndDiagnosticsPane(
                     }
 
                     is ConnectionState.Failed -> {
-                        Box(
+                        HerdrActionButton(
+                            background = HerdrColors.Accent,
+                            onClick = onConnect,
                             modifier =
                                 Modifier
                                     .weight(1.35f)
-                                    .height(46.dp)
-                                    .clip(RoundedCornerShape(11.dp))
-                                    .background(HerdrColors.Accent)
-                                    .clickable(role = Role.Button) { onConnect() }
-                                    .padding(horizontal = 12.dp),
-                            contentAlignment = Alignment.Center,
+                                    .fillMaxHeight(),
                         ) {
                             Text(
                                 text = "重试加密连接",
@@ -1027,15 +1061,11 @@ private fun ConnectionAndDiagnosticsPane(
                             )
                         }
 
-                        Box(
-                            modifier =
-                                Modifier
-                                    .height(46.dp)
-                                    .clip(RoundedCornerShape(11.dp))
-                                    .background(HerdrColors.Raised)
-                                    .clickable(role = Role.Button) { onDisconnect() }
-                                    .padding(horizontal = 16.dp),
-                            contentAlignment = Alignment.Center,
+                        HerdrActionButton(
+                            background = HerdrColors.Raised,
+                            onClick = onDisconnect,
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                            modifier = Modifier.fillMaxHeight(),
                         ) {
                             Text(
                                 text = "重置",
@@ -1049,16 +1079,13 @@ private fun ConnectionAndDiagnosticsPane(
                     }
 
                     ConnectionState.Disconnected -> {
-                        Box(
+                        HerdrActionButton(
+                            background = HerdrColors.Accent,
+                            onClick = onConnect,
                             modifier =
                                 Modifier
                                     .weight(1f)
-                                    .height(46.dp)
-                                    .clip(RoundedCornerShape(11.dp))
-                                    .background(HerdrColors.Accent)
-                                    .clickable(role = Role.Button) { onConnect() }
-                                    .padding(horizontal = 12.dp),
-                            contentAlignment = Alignment.Center,
+                                    .fillMaxHeight(),
                         ) {
                             Text(
                                 text = "建立加密连接",
@@ -1424,7 +1451,7 @@ private fun ThemeSelectorCard(
         }
 
         // 3. Expandable Slot Color Picker (Curated Swatches + HSV Sliders + HEX Input)
-        AnimatedVisibility(visible = expandedSlot != null) {
+        HerdrAnimatedVisibility(visible = expandedSlot != null) {
             val slot = expandedSlot ?: HerdrThemeSlot.ACCENT
             val currentSlotColor = activePalette.colorForSlot(slot)
             val defaultSlotColor = currentPreset.basePalette().colorForSlot(slot)
@@ -1551,7 +1578,7 @@ private fun ThemeSelectorCard(
                             Row(
                                 modifier =
                                     Modifier
-                                        .height(30.dp)
+                                        .heightIn(min = HerdrType.MinHeight.ToolChip)
                                         .clip(RoundedCornerShape(8.dp))
                                         .background(if (isSelectedSwatch) HerdrColors.AccentSubtle else HerdrColors.Surface)
                                         .border(
@@ -1562,7 +1589,7 @@ private fun ThemeSelectorCard(
                                             selected = isSelectedSwatch,
                                             role = Role.Tab,
                                             onClick = { applySlotColor(swatchColor, updateHsv = true) },
-                                        ).padding(horizontal = 8.dp),
+                                        ).padding(horizontal = 8.dp, vertical = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                             ) {
@@ -1669,19 +1696,14 @@ private fun ThemeSelectorCard(
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier.clearAndSetSemantics {},
                         )
-                        Box(
-                            modifier =
-                                Modifier
-                                    .weight(1f)
-                                    .height(36.dp)
-                                    .clip(HerdrShapes.Control)
-                                    .background(HerdrColors.Surface)
-                                    .border(
-                                        width = 1.dp,
-                                        color = if (hexError != null) HerdrColors.Blocked else HerdrColors.InputBorder,
-                                        shape = HerdrShapes.Control,
-                                    ).padding(horizontal = 10.dp),
-                            contentAlignment = Alignment.CenterStart,
+                        HerdrSingleLineInputContainer(
+                            modifier = Modifier.weight(1f),
+                            minHeight = HerdrType.MinHeight.SingleLineInput,
+                            shape = HerdrShapes.Control,
+                            background = HerdrColors.Surface,
+                            borderWidth = 1.dp,
+                            borderColor = if (hexError != null) HerdrColors.Blocked else HerdrColors.InputBorder,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                         ) {
                             BasicTextField(
                                 value = hexDraft,
@@ -1822,9 +1844,12 @@ private fun HsvGradientSliderRow(
         }
         Text(
             text = valueText,
+            style =
+                TextStyle(
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.5.sp,
+                ).withTabularNums(),
             color = HerdrColors.Foreground,
-            fontFamily = FontFamily.Monospace,
-            fontSize = 10.5.sp,
             modifier =
                 Modifier
                     .width(36.dp)
@@ -2226,15 +2251,27 @@ private fun DefaultSettingsPane(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = "✓ 已配置持久化节点身份密钥 (${identityDraft.length} 字符 · 已隐藏明文)",
-                        color = HerdrColors.Done,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.5.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                    Row(
                         modifier = Modifier.weight(1f),
-                    )
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = null,
+                            tint = HerdrColors.Done,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            text = "已配置持久化节点身份密钥 (${identityDraft.length} 字符 · 已隐藏明文)",
+                            color = HerdrColors.Done,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "查看/编辑",
@@ -2310,7 +2347,8 @@ private fun DefaultSettingsPane(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .height(40.dp)
+                                .heightIn(min = HerdrType.MinHeight.SegmentedControl)
+                                .height(IntrinsicSize.Min)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(HerdrColors.Raised)
                                 .selectableGroup()
@@ -2337,7 +2375,7 @@ private fun DefaultSettingsPane(
                                             selected = active,
                                             role = Role.Tab,
                                             onClick = { onUpdateProfile { it.copy(platform = plat) } },
-                                        ),
+                                        ).padding(vertical = 6.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
@@ -2426,15 +2464,29 @@ private fun DefaultSettingsPane(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = "✓ 已配置 Ed25519 私钥 (${profile.privateKeyPem.lines().size} 行 / ${profile.privateKeyPem.length} 字符 · 已隐藏明文)",
-                        color = HerdrColors.Done,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.5.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                    Row(
                         modifier = Modifier.weight(1f),
-                    )
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = null,
+                            tint = HerdrColors.Done,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        val keyLines = profile.privateKeyPem.lines().size
+                        val keyChars = profile.privateKeyPem.length
+                        Text(
+                            text = "已配置 Ed25519 私钥 ($keyLines 行 / $keyChars 字符 · 已隐藏明文)",
+                            color = HerdrColors.Done,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "查看/编辑",
@@ -2565,7 +2617,7 @@ private fun SettingsSectionCard(
                 modifier = Modifier.size(20.dp),
             )
         }
-        AnimatedVisibility(visible = expanded) {
+        HerdrAnimatedVisibility(visible = expanded) {
             Column(
                 modifier =
                     Modifier
@@ -2590,7 +2642,7 @@ private fun PresetTargetCard(
     Column(
         modifier =
             modifier
-                .clip(RoundedCornerShape(10.dp))
+                .clip(HerdrShapes.concentric(12.dp, 4.dp))
                 .background(if (selected) HerdrColors.Surface else Color.Transparent)
                 .selectable(selected = selected, role = Role.Tab, onClick = onClick)
                 .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -2884,17 +2936,30 @@ private fun DiagnosticsPipelineCard(
             titleContentColor = HerdrColors.Foreground,
             textContentColor = HerdrColors.Foreground,
             title = {
-                Text(
-                    text =
-                        if (isHostKeyChanged) {
-                            "⚠️ 警告：远端主机指纹发生变更"
-                        } else {
-                            "确认信任 SSH 主机指纹"
-                        },
-                    color = if (isHostKeyChanged) HerdrColors.Blocked else HerdrColors.Foreground,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.5.sp,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (isHostKeyChanged) {
+                        Icon(
+                            imageVector = Icons.Default.Warning,
+                            contentDescription = null,
+                            tint = HerdrColors.Blocked,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    Text(
+                        text =
+                            if (isHostKeyChanged) {
+                                "警告：远端主机指纹发生变更"
+                            } else {
+                                "确认信任 SSH 主机指纹"
+                            },
+                        color = if (isHostKeyChanged) HerdrColors.Blocked else HerdrColors.Foreground,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.5.sp,
+                    )
+                }
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -3010,27 +3075,41 @@ private fun DiagnosticsPipelineCard(
                     maxLines = 1,
                 )
                 Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text =
-                        when (connectionState) {
-                            is ConnectionState.Connected -> "✓ 四步握手已通过 · Core ${connectionState.hello.version}"
-                            is ConnectionState.Connecting ->
-                                "正在执行第 ${connectionState.activeStage.stepNumber} 步：${connectionState.activeStage.title}"
-                            is ConnectionState.Failed ->
-                                "! 阻塞于第 ${connectionState.failedStage.stepNumber} 步：${connectionState.failedStage.title}"
-                            ConnectionState.Disconnected -> "待命中 · 点击查看四步握手状态"
-                        },
-                    color =
-                        when (connectionState) {
-                            is ConnectionState.Connected -> HerdrColors.Done
-                            is ConnectionState.Connecting -> HerdrColors.Working
-                            is ConnectionState.Failed -> HerdrColors.Blocked
-                            ConnectionState.Disconnected -> HerdrColors.Muted
-                        },
-                    fontSize = 11.5.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    if (connectionState is ConnectionState.Connected) {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = null,
+                            tint = HerdrColors.Done,
+                            modifier = Modifier.size(13.dp),
+                        )
+                    }
+                    Text(
+                        text =
+                            when (connectionState) {
+                                is ConnectionState.Connected ->
+                                    "四步握手已通过 · Core ${connectionState.hello.version}"
+                                is ConnectionState.Connecting ->
+                                    "正在执行第 ${connectionState.activeStage.stepNumber} 步：${connectionState.activeStage.title}"
+                                is ConnectionState.Failed ->
+                                    "阻塞于第 ${connectionState.failedStage.stepNumber} 步：${connectionState.failedStage.title}"
+                                ConnectionState.Disconnected -> "待命中 · 点击查看四步握手状态"
+                            },
+                        color =
+                            when (connectionState) {
+                                is ConnectionState.Connected -> HerdrColors.Done
+                                is ConnectionState.Connecting -> HerdrColors.Working
+                                is ConnectionState.Failed -> HerdrColors.Blocked
+                                ConnectionState.Disconnected -> HerdrColors.Muted
+                            },
+                        fontSize = 11.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             Spacer(modifier = Modifier.width(8.dp))
             Text(
@@ -3043,7 +3122,7 @@ private fun DiagnosticsPipelineCard(
             )
         }
 
-        AnimatedVisibility(visible = showStages) {
+        HerdrAnimatedVisibility(visible = showStages) {
             Column(
                 modifier =
                     Modifier
@@ -3054,7 +3133,7 @@ private fun DiagnosticsPipelineCard(
                 stages.forEach { item ->
                     val (badgeBg, badgeFg, symbol) =
                         when (item.state) {
-                            StageCheckState.PASSED -> Triple(HerdrColors.DoneSubtle, HerdrColors.Done, "✓")
+                            StageCheckState.PASSED -> Triple(HerdrColors.DoneSubtle, HerdrColors.Done, "")
                             StageCheckState.IN_PROGRESS -> Triple(HerdrColors.WorkingSubtle, HerdrColors.Working, "⋯")
                             StageCheckState.FAILED -> Triple(HerdrColors.BlockedSubtle, HerdrColors.Blocked, "!")
                             StageCheckState.PENDING -> Triple(HerdrColors.Raised, HerdrColors.Dim, "${item.stage.stepNumber}")
@@ -3077,15 +3156,24 @@ private fun DiagnosticsPipelineCard(
                                     .background(badgeBg),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(
-                                text = symbol,
-                                color = badgeFg,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 11.sp,
-                                softWrap = false,
-                                maxLines = 1,
-                            )
+                            if (item.state == StageCheckState.PASSED) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = "已通过",
+                                    tint = badgeFg,
+                                    modifier = Modifier.size(13.dp),
+                                )
+                            } else {
+                                Text(
+                                    text = symbol,
+                                    color = badgeFg,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 11.sp,
+                                    softWrap = false,
+                                    maxLines = 1,
+                                )
+                            }
                         }
                         Spacer(modifier = Modifier.width(10.dp))
                         Column(
@@ -3168,19 +3256,32 @@ private fun DiagnosticsPipelineCard(
                                 .padding(vertical = 10.dp, horizontal = 12.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(
-                            text =
-                                if (isHostKeyChanged) {
-                                    "⚠️ 核对并覆盖服务端指纹..."
-                                } else {
-                                    "核对并信任服务端指纹..."
-                                },
-                            color = if (isHostKeyChanged) HerdrColors.OnBlocked else HerdrColors.OnAccent,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.5.sp,
-                            softWrap = false,
-                            maxLines = 1,
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            if (isHostKeyChanged) {
+                                Icon(
+                                    imageVector = Icons.Default.Warning,
+                                    contentDescription = null,
+                                    tint = HerdrColors.OnBlocked,
+                                    modifier = Modifier.size(15.dp),
+                                )
+                            }
+                            Text(
+                                text =
+                                    if (isHostKeyChanged) {
+                                        "核对并覆盖服务端指纹..."
+                                    } else {
+                                        "核对并信任服务端指纹..."
+                                    },
+                                color = if (isHostKeyChanged) HerdrColors.OnBlocked else HerdrColors.OnAccent,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.5.sp,
+                                softWrap = false,
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
             }
