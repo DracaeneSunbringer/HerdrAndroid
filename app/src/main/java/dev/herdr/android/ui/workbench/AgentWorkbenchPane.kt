@@ -77,8 +77,10 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -93,11 +95,16 @@ import dev.herdr.android.protocol.AgentStateWord
 import dev.herdr.android.protocol.TerminalSession
 import dev.herdr.android.protocol.TerminalSummary
 import dev.herdr.android.protocol.TranscriptAgentKind
+import dev.herdr.android.ui.ComposerSendStatus
 import dev.herdr.android.ui.DispatchedReceipt
 import dev.herdr.android.ui.HerdrAppSettings
 import dev.herdr.android.ui.QueuedDispatchMode
+import dev.herdr.android.ui.QueuedItemDeliveryState
 import dev.herdr.android.ui.QueuedPromptItem
+import dev.herdr.android.ui.RAW_TOOLBAR_AUTO_HIDE_DELAY_MS
 import dev.herdr.android.ui.StagedImageAttachment
+import dev.herdr.android.ui.initialShowKeyStrip
+import dev.herdr.android.ui.shouldAutoHideRawToolbar
 import dev.herdr.android.ui.components.HerdrButton
 import dev.herdr.android.ui.components.HerdrButtonKind
 import dev.herdr.android.ui.components.HerdrCompactActionTarget
@@ -174,6 +181,8 @@ fun AgentWorkbenchPane(
     allLiveTerminals: List<TerminalSummary>,
     acknowledgedDoneTurns: Map<String, Int>,
     draftText: String,
+    draftRevision: Long = 0L,
+    composerSendStatus: ComposerSendStatus = ComposerSendStatus.Idle,
     dispatchedReceipt: DispatchedReceipt?,
     stagedAttachments: List<StagedImageAttachment>,
     queuedPrompts: List<QueuedPromptItem> = emptyList(),
@@ -185,6 +194,7 @@ fun AgentWorkbenchPane(
     onNavigateBack: () -> Unit,
     onSwitchTerminal: (TerminalSummary) -> Unit,
     onUpdateDraft: (String) -> Unit,
+    onClearComposerSendError: () -> Unit = {},
     onUploadImages: (List<Uri>) -> Unit,
     onRemoveAttachment: (String) -> Unit,
     onSendSubmission: (String, Boolean, Boolean) -> Unit,
@@ -244,16 +254,35 @@ fun AgentWorkbenchPane(
     val rawScreen by session.screenSnapshot.collectAsState()
     val outputEpoch = session.outputEpochCount
     val dims by session.dimensions.collectAsState()
+    val attachMode by session.mode.collectAsState()
 
     var readerMode by remember { mutableStateOf(true) }
     var fontZoomDeltaSp by remember(session.address) { mutableFloatStateOf(0f) }
     var softWrapLines by remember(session.address) { mutableStateOf(false) }
-    var showKeys by remember(session.address) { mutableStateOf(false) }
+    var showRawToolbar by remember(session.address, readerMode) { mutableStateOf(!readerMode) }
+    var showKeys by remember(session.address) {
+        mutableStateOf(initialShowKeyStrip(attachMode, appSettings.autoHideObserveKeyStrip))
+    }
     var showSlashCenter by remember(session.address) { mutableStateOf(false) }
     var btwFollowUpFocused by remember(session.address) { mutableStateOf(false) }
     val isSequenceBusy = sequenceStatus != null && sequenceStatus.address == session.address
     val inputFocusRequester = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
+
+    LaunchedEffect(session.address, attachMode, appSettings.autoHideObserveKeyStrip) {
+        showKeys = initialShowKeyStrip(attachMode, appSettings.autoHideObserveKeyStrip)
+    }
+
+    LaunchedEffect(session.address, readerMode, appSettings.autoHideTerminalTopBar, showRawToolbar) {
+        if (readerMode) {
+            showRawToolbar = false
+        } else if (!appSettings.autoHideTerminalTopBar) {
+            showRawToolbar = true
+        } else if (shouldAutoHideRawToolbar(readerMode, appSettings.autoHideTerminalTopBar) && showRawToolbar) {
+            delay(RAW_TOOLBAR_AUTO_HIDE_DELAY_MS)
+            showRawToolbar = false
+        }
+    }
 
     LaunchedEffect(requestInputFocusSignal) {
         if (requestInputFocusSignal > 0L) {
@@ -961,17 +990,40 @@ fun AgentWorkbenchPane(
                     )
                 }
                 Spacer(Modifier.width(6.dp))
+                if (!readerMode) {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (showRawToolbar) HerdrColors.AccentSubtle else HerdrColors.Surface)
+                            .border(0.75.dp, HerdrColors.Border, RoundedCornerShape(8.dp))
+                            .clickable(role = Role.Button) { showRawToolbar = !showRawToolbar },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (showRawToolbar) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                            contentDescription = if (showRawToolbar) "收起终端工具栏" else "展开终端工具栏",
+                            tint = if (showRawToolbar) HerdrColors.Accent else HerdrColors.Muted,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(6.dp))
+                }
                 HerdrSegmented(
                     options = listOf("阅读", "终端"),
                     selectedIndex = if (readerMode) 0 else 1,
                     onSelect = {
-                        readerMode = it == 0
+                        val nextReader = it == 0
+                        readerMode = nextReader
+                        if (!nextReader) {
+                            showRawToolbar = true
+                        }
                         followBottom = true
                     }
                 )
             }
 
-            AnimatedVisibility(visible = !readerMode) {
+            AnimatedVisibility(visible = !readerMode && showRawToolbar) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1476,6 +1528,8 @@ fun AgentWorkbenchPane(
                 sessionAddress = session.address,
                 targetLabel = summary.address.substringAfterLast('/'),
                 initialDraft = draftText,
+                draftRevision = draftRevision,
+                sendStatus = composerSendStatus,
                 stagedAttachments = stagedAttachments,
                 focusRequester = inputFocusRequester,
                 isAgyDialect = isAgyDialect,
@@ -1496,6 +1550,7 @@ fun AgentWorkbenchPane(
                     onSendAgyBtwQuestion(q)
                 },
                 onUpdateDraft = onUpdateDraft,
+                onClearSendError = onClearComposerSendError,
                 onPickImages = {
                     imagePickerLauncher.launch(
                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
@@ -1599,6 +1654,8 @@ private fun WorkbenchComposer(
     sessionAddress: String,
     targetLabel: String,
     initialDraft: String,
+    draftRevision: Long,
+    sendStatus: ComposerSendStatus,
     stagedAttachments: List<StagedImageAttachment>,
     focusRequester: FocusRequester,
     isAgyDialect: Boolean,
@@ -1613,6 +1670,7 @@ private fun WorkbenchComposer(
     onRunAgySlashCommand: (String, AgySlashModalKind?) -> Unit,
     onSendAgyBtwQuestion: (String) -> Unit,
     onUpdateDraft: (String) -> Unit,
+    onClearSendError: () -> Unit,
     onPickImages: () -> Unit,
     onRemoveAttachment: (String) -> Unit,
     onSubmitLine: (String) -> Unit,
@@ -1623,16 +1681,14 @@ private fun WorkbenchComposer(
     var localDraft by remember(sessionAddress) { mutableStateOf(initialDraft) }
     val latestDraft by rememberUpdatedState(localDraft)
     val latestOnUpdateDraft by rememberUpdatedState(onUpdateDraft)
+    val isSending = sendStatus is ComposerSendStatus.Sending
 
-    LaunchedEffect(sessionAddress, initialDraft) {
-        if (initialDraft.isNotEmpty() && localDraft.isEmpty()) {
+    // Apply external programmatic draft updates (queue edit handoff, post-send clear, failure recovery)
+    // only when draftRevision changes, preserving IME composition and cursor stability during typing.
+    LaunchedEffect(sessionAddress, draftRevision) {
+        if (localDraft != initialDraft) {
             localDraft = initialDraft
         }
-    }
-
-    LaunchedEffect(sessionAddress, localDraft) {
-        delay(250)
-        latestOnUpdateDraft(localDraft)
     }
 
     DisposableEffect(sessionAddress) {
@@ -1653,17 +1709,18 @@ private fun WorkbenchComposer(
 
     val isQueueableInput = (localDraft.isNotBlank() || hasReadyAttachments) &&
         !anyUploading &&
+        !isSending &&
         matchedSlashSpec(localDraft) == null
 
     fun submitImmediate() {
+        if (isSending) return
         if (anyUploading) {
             onSubmitWithAttachments(localDraft, true)
             return
         }
         val currentText = localDraft
         if (hasReadyAttachments) {
-            localDraft = ""
-            onUpdateDraft("")
+            onUpdateDraft(currentText)
             onSubmitWithAttachments(currentText, true)
         } else if (currentText.isNotBlank()) {
             val trimmed = currentText.trim()
@@ -1681,12 +1738,13 @@ private fun WorkbenchComposer(
                 }
                 return
             }
-            localDraft = ""
-            onUpdateDraft("")
             if (matchedSpec != null && !isSequenceBusy) {
+                localDraft = ""
+                onUpdateDraft("")
                 val expectModal = if (' ' !in trimmed) matchedSpec.modalKind else null
                 onRunAgySlashCommand(trimmed, expectModal)
             } else {
+                onUpdateDraft(currentText)
                 onSubmitLine(currentText)
             }
         } else {
@@ -1695,13 +1753,14 @@ private fun WorkbenchComposer(
     }
 
     fun submitEnqueue(mode: QueuedDispatchMode = QueuedDispatchMode.FOLLOW_UP) {
+        if (isSending) return
         val textToQueue = localDraft
-        localDraft = ""
-        onUpdateDraft("")
+        onUpdateDraft(textToQueue)
         onEnqueuePrompt(textToQueue, mode)
     }
 
     fun submit() {
+        if (isSending) return
         if (isAgentWorking && isQueueableInput) {
             submitEnqueue(QueuedDispatchMode.FOLLOW_UP)
         } else {
@@ -1935,7 +1994,7 @@ private fun WorkbenchComposer(
                             }
                         }
                     }
-                    if (hasReadyAttachments && !anyUploading) {
+                    if (hasReadyAttachments && !anyUploading && !isSending) {
                         Box(
                             modifier = Modifier
                                 .height(28.dp)
@@ -1943,10 +2002,7 @@ private fun WorkbenchComposer(
                                 .background(HerdrColors.AccentSubtle)
                                 .clickable(role = Role.Button) {
                                     val textToFill = localDraft
-                                    if (textToFill.isNotEmpty()) {
-                                        localDraft = ""
-                                        onUpdateDraft("")
-                                    }
+                                    onUpdateDraft(textToFill)
                                     onSubmitWithAttachments(textToFill, false)
                                 }
                                 .padding(horizontal = 9.dp),
@@ -2022,6 +2078,48 @@ private fun WorkbenchComposer(
                 isAgentWorking -> "预设下一条指令（本轮结束后自动发送）"
                 else -> "给 $targetLabel 下达指令"
             }
+
+            AnimatedVisibility(visible = sendStatus is ComposerSendStatus.Failed) {
+                val failedMsg = (sendStatus as? ComposerSendStatus.Failed)?.message.orEmpty()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(HerdrShapes.Small)
+                        .background(HerdrColors.BlockedSubtle)
+                        .semantics { liveRegion = LiveRegionMode.Assertive }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "发送失败：$failedMsg",
+                        style = HerdrType.Caption,
+                        color = HerdrColors.Blocked,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "重试",
+                        style = HerdrType.Caption,
+                        color = HerdrColors.Accent,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clickable(role = Role.Button) { submitImmediate() }
+                    )
+                    HerdrCompactActionTarget(
+                        contentDescription = "关闭错误提示",
+                        onClick = onClearSendError,
+                        minSize = 24.dp
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = null,
+                            tint = HerdrColors.Muted,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -2033,7 +2131,10 @@ private fun WorkbenchComposer(
                 }
                 BasicTextField(
                     value = localDraft,
-                    onValueChange = { localDraft = it },
+                    onValueChange = { next ->
+                        localDraft = next
+                        onUpdateDraft(next)
+                    },
                     singleLine = false,
                     maxLines = 5,
                     textStyle = HerdrType.Body.copy(color = HerdrColors.Foreground, lineHeight = 21.sp),
@@ -2114,6 +2215,7 @@ private fun WorkbenchComposer(
                 val canSend = localDraft.isNotBlank() || hasReadyAttachments
                 val queueSendStyle = canSend && isAgentWorking && isQueueableInput
                 val sendDescription = when {
+                    isSending -> "正在发送"
                     queueSendStyle -> "加入队列"
                     canSend -> "发送"
                     else -> "发送回车"
@@ -2121,16 +2223,20 @@ private fun WorkbenchComposer(
                 HerdrCompactActionTarget(
                     contentDescription = sendDescription,
                     onClick = { submit() },
+                    enabled = !isSending,
                     minSize = 34.dp,
                     shape = CircleShape,
                     background = when {
+                        isSending -> HerdrColors.Raised
                         queueSendStyle -> HerdrColors.Working
                         canSend -> HerdrColors.Accent
                         else -> HerdrColors.Raised
                     },
                     clearChildSemantics = true
                 ) {
-                    if (queueSendStyle) {
+                    if (isSending) {
+                        StatusDot(HerdrColors.Working, 8.dp, pulsing = true)
+                    } else if (queueSendStyle) {
                         Icon(HerdrIcons.ClockQueue, contentDescription = null, tint = HerdrColors.OnAccent, modifier = Modifier.size(16.dp))
                     } else if (canSend) {
                         Icon(HerdrIcons.ArrowUp, contentDescription = null, tint = HerdrColors.OnAccent, modifier = Modifier.size(17.dp))
@@ -3637,11 +3743,13 @@ private fun QueuedPromptsTray(
             )
         }
         items.forEachIndexed { idx, item ->
+            val isItemSending = item.deliveryState == QueuedItemDeliveryState.SENDING
+            val isItemFailed = item.deliveryState == QueuedItemDeliveryState.FAILED
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(HerdrShapes.Small)
-                    .background(HerdrColors.Raised)
+                    .background(if (isItemFailed) HerdrColors.BlockedSubtle else HerdrColors.Raised)
                     .padding(horizontal = 9.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -3649,7 +3757,7 @@ private fun QueuedPromptsTray(
                 Text(
                     "#${idx + 1}",
                     style = HerdrType.Caption.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold),
-                    color = HerdrColors.Accent
+                    color = if (isItemFailed) HerdrColors.Blocked else HerdrColors.Accent
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     val preview = buildList {
@@ -3657,29 +3765,43 @@ private fun QueuedPromptsTray(
                         if (item.attachmentNames.isNotEmpty()) add("${item.attachmentNames.size} 个附件")
                     }.joinToString(" · ")
                     OneLine(preview, HerdrType.Caption, HerdrColors.Foreground)
+                    if (isItemSending) {
+                        OneLine("发送中…", HerdrType.Caption.copy(fontSize = 10.5.sp), HerdrColors.Working)
+                    } else if (isItemFailed) {
+                        OneLine(
+                            "发送失败：${item.lastError ?: "请重试或编辑"}",
+                            HerdrType.Caption.copy(fontSize = 10.5.sp),
+                            HerdrColors.Blocked
+                        )
+                    }
                 }
                 Row(
                     modifier = Modifier
                         .clip(HerdrShapes.Pill)
                         .background(HerdrColors.AccentSubtle)
-                        .clickable(role = Role.Button) { onSendNow(item.id) }
+                        .clickable(enabled = !isItemSending, role = Role.Button) { onSendNow(item.id) }
                         .padding(horizontal = 7.dp, vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     Icon(HerdrIcons.Bolt, contentDescription = null, tint = HerdrColors.Accent, modifier = Modifier.size(11.dp))
-                    Text("插话", style = HerdrType.Caption.copy(fontSize = 11.sp), color = HerdrColors.Accent, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        if (isItemFailed) "重试" else "插话",
+                        style = HerdrType.Caption.copy(fontSize = 11.sp),
+                        color = HerdrColors.Accent,
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
                 Box(
                     modifier = Modifier
                         .clip(HerdrShapes.Pill)
                         .background(HerdrColors.Surface)
-                        .clickable(role = Role.Button) { onEdit(item.id) }
+                        .clickable(enabled = !isItemSending, role = Role.Button) { onEdit(item.id) }
                         .padding(horizontal = 7.dp, vertical = 3.dp)
                 ) {
                     Text("编辑", style = HerdrType.Caption.copy(fontSize = 11.sp), color = HerdrColors.Foreground)
                 }
-                if (idx > 0) {
+                if (idx > 0 && !isItemSending) {
                     HerdrCompactActionTarget(
                         contentDescription = "置顶排队消息",
                         onClick = { onMoveToTop(item.id) },
@@ -3691,12 +3813,14 @@ private fun QueuedPromptsTray(
                         Text("↑", style = HerdrType.Caption.copy(fontSize = 11.sp), color = HerdrColors.Muted)
                     }
                 }
-                HerdrCompactActionTarget(
-                    contentDescription = "移除排队消息",
-                    onClick = { onRemove(item.id) },
-                    minSize = 24.dp
-                ) {
-                    Icon(Icons.Default.Close, contentDescription = null, tint = HerdrColors.Dim, modifier = Modifier.size(13.dp))
+                if (!isItemSending) {
+                    HerdrCompactActionTarget(
+                        contentDescription = "移除排队消息",
+                        onClick = { onRemove(item.id) },
+                        minSize = 24.dp
+                    ) {
+                        Icon(Icons.Default.Close, contentDescription = null, tint = HerdrColors.Dim, modifier = Modifier.size(13.dp))
+                    }
                 }
             }
         }
