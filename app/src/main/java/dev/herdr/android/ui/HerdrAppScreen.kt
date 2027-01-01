@@ -218,11 +218,12 @@ private fun UpdateBannerOverlay(
     val appUpdateState by viewModel.appUpdateState.collectAsState()
     val context = LocalContext.current
     val showUpdate =
-        allowVisible && (
-            appUpdateState.status == UpdateStatus.AVAILABLE ||
-                appUpdateState.status == UpdateStatus.DOWNLOADING ||
-                appUpdateState.status == UpdateStatus.READY_TO_INSTALL
-        )
+        allowVisible &&
+            (
+                appUpdateState.status == UpdateStatus.AVAILABLE ||
+                    appUpdateState.status == UpdateStatus.DOWNLOADING ||
+                    appUpdateState.status == UpdateStatus.READY_TO_INSTALL
+            )
     HerdrAnimatedVisibility(visible = showUpdate) {
         val rel = appUpdateState.latestRelease
         Row(
@@ -1711,12 +1712,13 @@ private fun ThemeSelectorCard(
                                     hexDraft = normalized
                                     val withoutHash = normalized.removePrefix("#")
                                     val hasInvalidChars =
-                                        normalized.isNotEmpty() && (
-                                            (normalized.count { it == '#' } > 1) ||
-                                                (normalized.contains('#') && !normalized.startsWith('#')) ||
-                                                withoutHash.any { it !in '0'..'9' && it !in 'A'..'F' } ||
-                                                withoutHash.length > 6
-                                        )
+                                        normalized.isNotEmpty() &&
+                                            (
+                                                (normalized.count { it == '#' } > 1) ||
+                                                    (normalized.contains('#') && !normalized.startsWith('#')) ||
+                                                    withoutHash.any { it !in '0'..'9' && it !in 'A'..'F' } ||
+                                                    withoutHash.length > 6
+                                            )
                                     hexError =
                                         when {
                                             hasInvalidChars -> "仅支持 3 位或 6 位十六进制色值（0-9、A-F），如 #RRGGBB"

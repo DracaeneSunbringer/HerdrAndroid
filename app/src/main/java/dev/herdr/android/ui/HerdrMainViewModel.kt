@@ -1243,11 +1243,12 @@ class HerdrMainViewModel(
         val host = (state as? ConnectionState.Connected)?.profile?.host ?: _profile.value.host
 
         val shouldRunService =
-            keepAliveEnabled && (
-                state is ConnectionState.Connected ||
-                    state is ConnectionState.Connecting ||
-                    HerdrKeepAliveCoordinator.isReconnectingInBackground
-            )
+            keepAliveEnabled &&
+                (
+                    state is ConnectionState.Connected ||
+                        state is ConnectionState.Connecting ||
+                        HerdrKeepAliveCoordinator.isReconnectingInBackground
+                )
 
         if (!shouldRunService) {
             HerdrKeepAliveCoordinator.updateStatus(ctx, active = false, title = "", subtitle = "")
@@ -2572,13 +2573,15 @@ class HerdrMainViewModel(
                 ?.lowercase()
                 .orEmpty()
         val hasSameCwdSiblings =
-            normCwdForCheck.isNotEmpty() && controller.terminals.value.count {
-                it.state == "live" && it.cwd
-                    .trim()
-                    .replace('\\', '/')
-                    .trimEnd('/')
-                    .lowercase() == normCwdForCheck
-            } > 1
+            normCwdForCheck.isNotEmpty() &&
+                controller.terminals.value.count {
+                    it.state == "live" &&
+                        it.cwd
+                            .trim()
+                            .replace('\\', '/')
+                            .trimEnd('/')
+                            .lowercase() == normCwdForCheck
+                } > 1
         val needsUpgradeLocate =
             curState != null &&
                 curState.path.isNotBlank() &&
@@ -2614,11 +2617,12 @@ class HerdrMainViewModel(
                     1
                 } else {
                     controller.terminals.value.count {
-                        it.state == "live" && it.cwd
-                            .trim()
-                            .replace('\\', '/')
-                            .trimEnd('/')
-                            .lowercase() == detailNormCwd
+                        it.state == "live" &&
+                            it.cwd
+                                .trim()
+                                .replace('\\', '/')
+                                .trimEnd('/')
+                                .lowercase() == detailNormCwd
                     }
                 }
             val claimedPaths =
