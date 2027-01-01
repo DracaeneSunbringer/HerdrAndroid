@@ -29,8 +29,10 @@ struct SocketState {
     explicit SocketState(int value) : fd(value) {}
     int fd;
     std::atomic<bool> closing{false};
+    bool shutdownSent = false;
     bool closed = false;
     int timeoutMs = 0;
+    int activeOps = 0;
     std::mutex mutex;
     std::condition_variable changed;
 };
@@ -84,37 +86,60 @@ int lastError(int result) {
 Clock::time_point deadline(int timeout) {
     return timeout == 0 ? Clock::time_point::max() : Clock::now() + std::chrono::milliseconds(timeout);
 }
-// Every lwIP operation is nonblocking. Wait outside the operation lock, so an idle
-// reader cannot starve the SSH writer. close notifies the wait immediately; bounded
-// 10ms polling detects lwIP readiness without closing/reusing any in-flight fd.
+// Every lwIP operation is nonblocking. Release state->mutex while blocked in
+// zts_bsd_poll so an idle reader cannot starve the SSH writer or closeState.
+// activeOps prevents closeState from calling zts_bsd_close while any poll is in flight.
 bool waitReady(JNIEnv* env, const std::shared_ptr<SocketState>& state, short events, Clock::time_point until) {
+    std::unique_lock<std::mutex> lock(state->mutex);
+    if (!open(env, state)) return false;
+    state->activeOps++;
+    struct ActiveOpGuard {
+        const std::shared_ptr<SocketState>& state;
+        std::unique_lock<std::mutex>& lock;
+        ~ActiveOpGuard() {
+            if (!lock.owns_lock()) lock.lock();
+            state->activeOps--;
+            if (state->activeOps == 0) state->changed.notify_all();
+        }
+    } guard{state, lock};
+
     while (true) {
-        int slice = 10;
+        if (!open(env, state)) return false;
+        int pollTimeoutMs = 100;
         if (until != Clock::time_point::max()) {
             auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(until - Clock::now()).count();
             if (remaining <= 0) { fail(env, "java/net/SocketTimeoutException", "ZeroTier socket timed out"); return false; }
-            slice = static_cast<int>(std::min<int64_t>(slice, remaining));
+            pollTimeoutMs = static_cast<int>(std::min<int64_t>(pollTimeoutMs, remaining));
         }
-        std::unique_lock<std::mutex> lock(state->mutex);
-        if (!open(env, state)) return false;
-        zts_pollfd poll{state->fd, events, 0};
-        int result = zts_bsd_poll(&poll, 1, 0);
+        int fd = state->fd;
+        lock.unlock();
+        zts_pollfd poll{fd, events, 0};
+        int result = zts_bsd_poll(&poll, 1, pollTimeoutMs);
         int error = lastError(result);
+        lock.lock();
+        if (!open(env, state)) return false;
         if (result > 0) {
             if (poll.revents & ZTS_POLLNVAL) { socketError(env, "Invalid ZeroTier socket", ZTS_EBADF); return false; }
             if (poll.revents & (events | ZTS_POLLHUP | ZTS_POLLERR)) return true;
-        } else if (result < 0 && !again(error)) { socketError(env, "ZeroTier poll failed", error); return false; }
-        state->changed.wait_for(lock, std::chrono::milliseconds(slice), [&state] { return state->closing.load(); });
+        } else if (result < 0 && !again(error)) {
+            socketError(env, "ZeroTier poll failed", error); return false;
+        }
     }
 }
 void closeState(const std::shared_ptr<SocketState>& state) {
     state->closing.store(true);
-    state->changed.notify_all();
-    std::lock_guard<std::mutex> lock(state->mutex);
+    std::unique_lock<std::mutex> lock(state->mutex);
     if (!state->closed) {
-        state->closed = true;
-        zts_bsd_shutdown(state->fd, ZTS_SHUT_RDWR);
-        zts_bsd_close(state->fd);
+        if (!state->shutdownSent) {
+            state->shutdownSent = true;
+            zts_bsd_shutdown(state->fd, ZTS_SHUT_RDWR);
+        }
+        state->changed.notify_all();
+        state->changed.wait(lock, [&state] { return state->activeOps == 0; });
+        if (!state->closed) {
+            state->closed = true;
+            zts_bsd_close(state->fd);
+        }
     }
 }
 void closeAll() {
@@ -274,14 +299,16 @@ Java_dev_herdr_android_zerotier_HerdrZeroTierNative_readSocket(JNIEnv* env, jobj
     int timeout;
     { std::lock_guard<std::mutex> lock(state->mutex); if (!open(env, state)) return -1; timeout = state->timeoutMs; }
     auto until = deadline(timeout);
-    std::vector<jbyte> buffer(static_cast<size_t>(std::min(length, 16384)));
+    constexpr jint kStackBufferSize = 16384;
+    jbyte buffer[kStackBufferSize];
+    const size_t chunk = static_cast<size_t>(std::min(length, kStackBufferSize));
     while (true) {
         int result, error;
         {
             std::lock_guard<std::mutex> lock(state->mutex); if (!open(env, state)) return -1;
-            result = static_cast<int>(zts_bsd_recv(state->fd, buffer.data(), buffer.size(), ZTS_MSG_DONTWAIT)); error = lastError(result);
+            result = static_cast<int>(zts_bsd_recv(state->fd, buffer, chunk, ZTS_MSG_DONTWAIT)); error = lastError(result);
         }
-        if (result > 0) { env->SetByteArrayRegion(bytes, offset, result, buffer.data()); return result; }
+        if (result > 0) { env->SetByteArrayRegion(bytes, offset, result, buffer); return result; }
         if (result == 0) return -1;
         if (!again(error)) { socketError(env, "ZeroTier read failed", error); return -1; }
         if (!waitReady(env, state, ZTS_POLLIN, until)) return -1;
@@ -292,14 +319,16 @@ Java_dev_herdr_android_zerotier_HerdrZeroTierNative_writeSocket(JNIEnv* env, job
     if (!range(env, bytes, offset, length)) return -1;
     if (length == 0) return 0;
     auto state = lookup(env, handle); if (!state) return -1;
-    std::vector<jbyte> buffer(static_cast<size_t>(std::min(length, 16384)));
-    env->GetByteArrayRegion(bytes, offset, static_cast<jsize>(buffer.size()), buffer.data());
+    constexpr jint kStackBufferSize = 16384;
+    jbyte buffer[kStackBufferSize];
+    const size_t chunk = static_cast<size_t>(std::min(length, kStackBufferSize));
+    env->GetByteArrayRegion(bytes, offset, static_cast<jsize>(chunk), buffer);
     if (env->ExceptionCheck()) return -1;
     while (true) {
         int result, error;
         {
             std::lock_guard<std::mutex> lock(state->mutex); if (!open(env, state)) return -1;
-            result = static_cast<int>(zts_bsd_send(state->fd, buffer.data(), buffer.size(), ZTS_MSG_DONTWAIT)); error = lastError(result);
+            result = static_cast<int>(zts_bsd_send(state->fd, buffer, chunk, ZTS_MSG_DONTWAIT)); error = lastError(result);
         }
         if (result > 0) return result; // Kotlin loops until the entire caller buffer is sent.
         if (result == 0) { socketError(env, "ZeroTier write made no progress", ZTS_ECONNRESET); return -1; }

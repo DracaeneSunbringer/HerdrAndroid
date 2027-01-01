@@ -15,11 +15,13 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
 /** In-memory duplex transport, not a preloaded file which would falsely EOF after hello. */
-internal class ProtocolPeer : Closeable {
+internal class ProtocolPeer(
+    creditBatchThreshold: Int = HcFrameCodec.DEFAULT_CREDIT_BATCH_THRESHOLD
+) : Closeable {
     private val fromClient = FeedInput()
     private val toClient = FeedInput()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    val client = HcFramedClient(toClient, fromClient.sink, scope, 1500)
+    val client = HcFramedClient(toClient, fromClient.sink, scope, 1500, creditBatchThreshold)
     val requests = LinkedBlockingQueue<JSONObject>()
     val frames = CopyOnWriteArrayList<HcFrame>()
     @Volatile var handler: ((JSONObject) -> Unit)? = null
