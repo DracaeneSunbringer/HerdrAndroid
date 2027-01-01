@@ -220,8 +220,7 @@ class HerdrMainViewModel(
         )
     val selectedTab: StateFlow<WorkspaceTab> = _selectedTab.asStateFlow()
 
-    @Suppress("ktlint:standard:backing-property-naming")
-    private val _navHistory = MutableStateFlow<List<WorkspaceTab>>(emptyList())
+    private val navHistory = MutableStateFlow<List<WorkspaceTab>>(emptyList())
 
     private val _appSettings = MutableStateFlow(HerdrAppSettings())
     val appSettings: StateFlow<HerdrAppSettings> = _appSettings.asStateFlow()
@@ -684,6 +683,7 @@ class HerdrMainViewModel(
             val savedPort = sp.getInt("port", current.port)
             val savedUser = sp.getString("username", null)
             val savedFp = sp.getString("fingerprint", null)
+            val savedPlatform = parseHostPlatformOrDefault(sp.getString("platform", null))
             val savedHcPath = sp.getString("hc_path", null)
             val savedPem = store.getSshPrivateKey()
             val savedKeyPath = sp.getString("private_key_path", null)
@@ -756,6 +756,7 @@ class HerdrMainViewModel(
                     port = savedPort,
                     username = savedUser?.takeIf { it.isNotBlank() } ?: current.username,
                     expectedHostKeyFingerprint = savedFp?.takeIf { it.isNotBlank() } ?: current.expectedHostKeyFingerprint,
+                    platform = savedPlatform,
                     hcExecutablePath = savedHcPath?.takeIf { it.isNotBlank() } ?: current.hcExecutablePath,
                     privateKeyPem = savedPem.ifBlank { current.privateKeyPem },
                     privateKeyPathHint = savedKeyPath?.takeIf { it.isNotBlank() } ?: current.privateKeyPathHint,
@@ -870,6 +871,7 @@ class HerdrMainViewModel(
             putInt("port", p.port)
             putString("username", p.username)
             putString("fingerprint", p.expectedHostKeyFingerprint.orEmpty())
+            putString("platform", p.platform.name)
             putString("hc_path", p.hcExecutablePath)
             remove(HerdrSecretStore.LEGACY_KEY_SSH_PRIVATE_KEY)
             putString("private_key_path", p.privateKeyPathHint)
@@ -885,24 +887,24 @@ class HerdrMainViewModel(
         val current = _selectedTab.value
         if (tab == current) return
         if (tab == WorkspaceTab.AGENTS) {
-            _navHistory.value = emptyList()
+            navHistory.value = emptyList()
         } else {
-            val updatedHistory = _navHistory.value.toMutableList()
+            val updatedHistory = navHistory.value.toMutableList()
             if (updatedHistory.lastOrNull() != current) {
                 updatedHistory.add(current)
             }
             // Prevent cycles in history stack
             updatedHistory.removeAll { it == tab }
-            _navHistory.value = updatedHistory
+            navHistory.value = updatedHistory
         }
         _selectedTab.value = tab
     }
 
     fun navigateBack(): Boolean {
-        val history = _navHistory.value
+        val history = navHistory.value
         if (history.isNotEmpty()) {
             val previous = history.last()
-            _navHistory.value = history.dropLast(1)
+            navHistory.value = history.dropLast(1)
             _selectedTab.value = previous
             return true
         }
@@ -995,7 +997,6 @@ class HerdrMainViewModel(
                     displayName = "Windows 主力机 (内置 ZeroTier)",
                     host = ztHost,
                     port = _profile.value.port.takeIf { it in 1..65535 } ?: 22,
-                    platform = HostPlatform.WINDOWS,
                     useBuiltInZeroTier = true,
                     zeroTierNetworkId = _profile.value.zeroTierNetworkId,
                 )
@@ -1063,7 +1064,8 @@ class HerdrMainViewModel(
             }
             transport
                 .importCustomPlanet(bytes, fileName)
-                .onSuccess {
+                .onSuccess { planetPath ->
+                    updateProfile { it.copy(zeroTierCustomPlanetPath = planetPath) }
                     postToast("已切换为自定义 Planet：$fileName (${bytes.size} B)", HerdrToastLevel.SUCCESS)
                 }.onFailure { err ->
                     postToast("导入 Planet 失败：${err.message}", HerdrToastLevel.ERROR)

@@ -2140,32 +2140,12 @@ private fun DefaultSettingsPane(
                 }
             }
 
-            var ztNetworkIdDraft by remember(profile.zeroTierNetworkId) {
-                mutableStateOf(profile.zeroTierNetworkId)
-            }
-            var ztNetworkIdError by remember(profile.zeroTierNetworkId) {
-                mutableStateOf<String?>(null)
-            }
-            TacticalInputField(
+            ZeroTierNetworkIdInputField(
                 label = "ZeroTier Network ID (16 位十六进制)",
-                value = ztNetworkIdDraft,
-                onValueChange = { nid ->
-                    val trimmed = nid.trim().lowercase()
-                    ztNetworkIdDraft = trimmed
-                    val hasInvalidChars = trimmed.any { it !in '0'..'9' && it !in 'a'..'f' }
-                    ztNetworkIdError =
-                        when {
-                            hasInvalidChars -> "仅支持十六进制字符（0-9、a-f）"
-                            trimmed.length > 16 -> "Network ID 最多 16 位十六进制字符"
-                            trimmed.isNotEmpty() && trimmed.length < 16 -> "请输入完整的 16 位 Network ID"
-                            else -> null
-                        }
-                    if (!hasInvalidChars && trimmed.length <= 16) {
-                        onUpdateProfile { it.copy(zeroTierNetworkId = trimmed) }
-                    }
+                networkId = profile.zeroTierNetworkId,
+                onNetworkIdChange = { validId ->
+                    onUpdateProfile { it.copy(zeroTierNetworkId = validId) }
                 },
-                placeholder = "8056c2e21c000001",
-                errorMessage = ztNetworkIdError,
                 modifier = Modifier.fillMaxWidth(),
             )
 
@@ -2858,6 +2838,49 @@ private fun SshPortInputField(
 }
 
 @Composable
+private fun ZeroTierNetworkIdInputField(
+    label: String,
+    networkId: String,
+    onNetworkIdChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var draftText by remember { mutableStateOf(networkId) }
+    var errorMessage by remember { mutableStateOf(validateZeroTierNetworkIdDraft(networkId).errorMessage) }
+    var isFocused by remember { mutableStateOf(false) }
+    var lastExternalValue by remember { mutableStateOf(networkId) }
+
+    LaunchedEffect(networkId, isFocused) {
+        if (!isFocused && networkId != lastExternalValue) {
+            lastExternalValue = networkId
+            draftText = networkId
+            errorMessage = validateZeroTierNetworkIdDraft(networkId).errorMessage
+        }
+    }
+
+    TacticalInputField(
+        label = label,
+        value = draftText,
+        onValueChange = { raw ->
+            val validation = validateZeroTierNetworkIdDraft(raw)
+            draftText = validation.normalizedDraft
+            errorMessage = validation.errorMessage
+            val committed = validation.committedValue
+            if (committed != null && committed != networkId) {
+                lastExternalValue = committed
+                onNetworkIdChange(committed)
+            }
+        },
+        placeholder = "8056c2e21c000001",
+        errorMessage = errorMessage,
+        imeAction = ImeAction.Done,
+        onFocusChanged = { nowFocused ->
+            isFocused = nowFocused
+        },
+        modifier = modifier,
+    )
+}
+
+@Composable
 private fun TacticalActionPill(
     text: String,
     accent: Boolean,
@@ -2943,7 +2966,8 @@ private fun DiagnosticsPipelineCard(
                     Text(
                         text =
                             if (isHostKeyChanged) {
-                                "远端主机返回的公钥指纹与您之前固定信任的指纹不一致！这可能是由于远端重装了系统/OpenSSH，或者当前网络存在中间人攻击 (MITM)。请务必在远端机器核对以下 SHA256 指纹："
+                                "远端主机返回的公钥指纹与您之前固定信任的指纹不一致！这可能是由于远端重装了系统/OpenSSH，" +
+                                    "或者当前网络存在中间人攻击 (MITM)。请务必在远端机器核对以下 SHA256 指纹："
                             } else {
                                 "首次建立固定指纹信任前，请核对远端 OpenSSH 服务端的公钥 SHA256 指纹："
                             },

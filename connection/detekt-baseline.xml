@@ -159,7 +159,8 @@
     <ID>MaxLineLength:ConnectionProtocolExec.kt$ConnectionProtocolExec$toClient.sink.write(HcFrameCodec.encode(HcFrame(0, 0, response(request, value).toString().toByteArray())))</ID>
     <ID>MaxLineLength:ConnectionProtocolExec.kt$ConnectionProtocolExec$val result = JSONObject("""{"generation":1,"version":"0.1.18","framed":true,"core":{"id":"desktop-id","name":"desktop"},"features":["framed","attach"]}""")</ID>
     <ID>MaxLineLength:ConnectionProtocolExec.kt$ConnectionProtocolExec$while (true) { val b = fromClient.read(); if (b &lt; 0) return@thread; if (b == 10) break; line.append(b.toChar()) }</ID>
-    <ID>MaxLineLength:HerdrConnectionContract.kt$PreviewTerminalSession$appendLine("│ Herdr Core Stream · ${item.address.padEnd(10)} · ${(item.agentApp ?: "shell").padEnd(14)} (${item.cols}×${item.rows}) │")</ID>
+    <ID>MaxLineLength:HerdrConnectionContract.kt$PreviewDemoConnectionController$ConnectionStage.HC_DISCOVERY_AND_EXEC -&gt; "SSH exec 无 PTY 启动 ${profile.hcExecutablePath} connect"</ID>
+    <ID>MaxLineLength:HerdrConnectionContract.kt$PreviewTerminalSession$"│ Herdr Core Stream · ${item.address.padEnd(10)} · ${(item.agentApp ?: "shell").padEnd(14)} (${item.cols}×${item.rows}) │"</ID>
     <ID>MaxLineLength:RemoteHcCommandBuilder.kt$RemoteHcCommandBuilder$require(path.none { it == '\u0000' || it == '\r' || it == '\n' }) { "Executable path contains control characters" }</ID>
     <ID>MaxLineLength:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar$(normTitleHint.length &gt;= 6 &amp;&amp; (normThread.contains(normTitleHint) || normTitleHint.contains(normThread)))</ID>
     <ID>MaxLineLength:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar$if</ID>
@@ -253,15 +254,7 @@
     <ID>MaxLineLength:SshjHcConnector.kt$SshjHcConnector$override suspend</ID>
     <ID>MaxLineLength:SshjHcConnector.kt$SshjHcConnector$throw PrivateKeyUnavailableException("找不到手机本地私钥文件。请导入私钥文本，或填写手机上可读的私钥路径；电脑的 D:/ 路径不能直接在 Android 使用。")</ID>
     <ID>MaxLineLength:SshjHcConnector.kt$SshjHcConnector.&lt;no name provided&gt;$}</ID>
-    <ID>MaxLineLength:SshjTransportInjectionTest.kt$SshjTransportInjectionTest$assertTrue(overlayFactory.sockets.all { it.endpoint?.address?.hostAddress == profile.host &amp;&amp; it.endpoint?.port == profile.port })</ID>
-    <ID>MaxLineLength:SshjTransportInjectionTest.kt$SshjTransportInjectionTest$val overlay = FakeOverlay(RecordingFactory()).apply { beforeReady = { entered.complete(Unit); release.await() } }</ID>
-    <ID>MaxLineLength:SshjTransportInjectionTest.kt$SshjTransportInjectionTest$val preparation = async(Dispatchers.IO) { runCatching { connector.prepareTransport(ConnectionProfile(useBuiltInZeroTier = true)) } }</ID>
-    <ID>MaxLineLength:SshjTransportInjectionTest.kt$SshjTransportInjectionTest.FakeOverlay$override suspend</ID>
-    <ID>MaxLineLength:SshjTransportInjectionTest.kt$SshjTransportInjectionTest.RecordingFactory$override fun createSocket(host: InetAddress, port: Int)</ID>
-    <ID>MaxLineLength:SshjTransportInjectionTest.kt$SshjTransportInjectionTest.RecordingFactory$override fun createSocket(host: InetAddress, port: Int, localHost: InetAddress, localPort: Int)</ID>
-    <ID>MaxLineLength:SshjTransportInjectionTest.kt$SshjTransportInjectionTest.RecordingFactory$override fun createSocket(host: String, port: Int)</ID>
-    <ID>MaxLineLength:SshjTransportInjectionTest.kt$SshjTransportInjectionTest.RecordingFactory$override fun createSocket(host: String, port: Int, localHost: InetAddress, localPort: Int)</ID>
-    <ID>MaxLineLength:SshjTransportInjectionTest.kt$SshjTransportInjectionTest.RecordingSocket$override fun connect(endpoint: SocketAddress, timeout: Int)</ID>
+    <ID>MaxLineLength:SshjTransportInjectionTest.kt$SshjTransportInjectionTest$assertTrue(runCatching { connector.authenticate(profile) }.isFailure)</ID>
     <ID>MaxLineLength:ZeroTierPeerWarmup.kt$ZeroTierPeerWarmup$val timeout = minOf(attemptTimeoutsMs[minOf(attempt, attemptTimeoutsMs.lastIndex)].toLong(), left).toInt()</ID>
     <ID>MaxLineLength:ZeroTierPeerWarmupTest.kt$ZeroTierPeerWarmupTest$listOf(ConnectException("refused"), SocketException("permission denied"), SocketException("node reconfigured"))</ID>
     <ID>MaxLineLength:ZeroTierPeerWarmupTest.kt$ZeroTierPeerWarmupTest$val factory = Factory { index, _ -&gt; if (index &lt; 3) throw NoRouteToHostException("peer not known") else now += 7 }</ID>
@@ -288,7 +281,7 @@
     <ID>NestedBlockDepth:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar$private inline fun scanJsonlBackward( file: SshSftpFile, maxScanBytes: Long = Long.MAX_VALUE, chunkWin: Long = 524_288L, onChunkStart: () -&gt; Unit = {}, onLine: (String) -&gt; Boolean, onChunkEnd: () -&gt; Boolean = { true } )</ID>
     <ID>ReturnCount:ConnectionProtocolExec.kt$QueueInput$override fun read(): Int</ID>
     <ID>ReturnCount:ConnectionProtocolExec.kt$QueueInput$override fun read(b: ByteArray, off: Int, len: Int): Int</ID>
-    <ID>ReturnCount:HerdrConnectionContract.kt$PreviewTerminalSession$override suspend fun sendSubmission( text: String, attachmentPaths: List&lt;String&gt;, isAgentTui: Boolean, submitWithEnter: Boolean ): Result&lt;Unit&gt;</ID>
+    <ID>ReturnCount:HerdrConnectionContract.kt$PreviewTerminalSession$override suspend fun sendSubmission( text: String, attachmentPaths: List&lt;String&gt;, isAgentTui: Boolean, submitWithEnter: Boolean, ): Result&lt;Unit&gt;</ID>
     <ID>ReturnCount:RemoteTranscriptDiscoveryExec.kt$RemoteTranscriptDiscoveryExec$fun parseStdout(stdout: String, expectedAgent: TranscriptAgentKind): ParseResult</ID>
     <ID>ReturnCount:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar$fun parseSessionMetaLine(buf: ByteArray, nlIndex: Int): Pair&lt;String, String&gt;?</ID>
     <ID>ReturnCount:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar$private fun JSONObject?.firstStr(vararg keys: String): String</ID>
@@ -334,7 +327,6 @@
     <ID>WildcardImport:RemoteTranscriptSidecarTest.kt$import org.junit.Assert.*</ID>
     <ID>WildcardImport:SshHcConnectionControllerTest.kt$import org.junit.Assert.*</ID>
     <ID>WildcardImport:SshHostKeyPinTest.kt$import org.junit.Assert.*</ID>
-    <ID>WildcardImport:SshjTransportInjectionTest.kt$import org.junit.Assert.*</ID>
     <ID>WildcardImport:ZeroTierPeerWarmupTest.kt$import org.junit.Assert.*</ID>
   </CurrentIssues>
 </SmellBaseline>

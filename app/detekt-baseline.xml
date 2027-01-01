@@ -1201,7 +1201,6 @@
     <ID>MaxLineLength:FleetInboxPane.kt$imageVector = if (archiveExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown</ID>
     <ID>MaxLineLength:FleetInboxPane.kt$val headline = precomputedHeadline ?: remember(item, rawPreview) { StructuredTerminalReader.extractLatestHeadline(rawPreview, item) }</ID>
     <ID>MaxLineLength:HerdrAppScreen.kt$"正在执行第 ${connectionState.activeStage.stepNumber} 步：${connectionState.activeStage.title}"</ID>
-    <ID>MaxLineLength:HerdrAppScreen.kt$"远端主机返回的公钥指纹与您之前固定信任的指纹不一致！这可能是由于远端重装了系统/OpenSSH，或者当前网络存在中间人攻击 (MITM)。请务必在远端机器核对以下 SHA256 指纹："</ID>
     <ID>MaxLineLength:HerdrAppScreen.kt$"阻塞于第 ${connectionState.failedStage.stepNumber} 步：${connectionState.failedStage.title}"</ID>
     <ID>MaxLineLength:HerdrAppScreen.kt$.</ID>
     <ID>MaxLineLength:HerdrAppScreen.kt$StageCheckState.PENDING -&gt; Triple(HerdrColors.Raised, HerdrColors.Dim, "${item.stage.stepNumber}")</ID>
