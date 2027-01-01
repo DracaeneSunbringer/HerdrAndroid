@@ -305,9 +305,6 @@ internal object AntigravityTranscriptSpec {
     /** Explicit `Ctrl+O` expanded marker (`(ctrl+o to collapse)`). */
     val ctrlOCollapseMarkerRegex = Regex("\\(ctrl\\+o to collapse\\)", RegexOption.IGNORE_CASE)
 
-    /** Explicit collapsed marker (`(ctrl+o to expand)`). */
-    val ctrlOExpandMarkerRegex = Regex("\\(ctrl\\+o to expand\\)", RegexOption.IGNORE_CASE)
-
     /** Expanded tool/action header (`▾ Ran ...` or `● Ran ... (ctrl+o to collapse)`). */
     val expandedActionRowRegex = Regex(
         "^\\s*(?:[▾▼]\\s+.*|[●⏺○◦▸▾▼✓✔✗✘]\\s+.*\\(ctrl\\+o to collapse\\)\\s*)$",

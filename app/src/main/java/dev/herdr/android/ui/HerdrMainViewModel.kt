@@ -26,11 +26,9 @@ import dev.herdr.android.connection.ZeroTierOverlayState
 import dev.herdr.android.connection.ZeroTierOverlayTransport
 import dev.herdr.android.protocol.AgentStateWord
 import dev.herdr.android.protocol.AttachMode
-import dev.herdr.android.protocol.MachineSummary
 import dev.herdr.android.protocol.TerminalSession
 import dev.herdr.android.protocol.TerminalSummary
 import dev.herdr.android.protocol.TranscriptAgentKind
-import dev.herdr.android.protocol.TranscriptLocateHints
 import dev.herdr.android.protocol.TranscriptRawEvent
 import dev.herdr.android.service.HerdrKeepAliveCoordinator
 import dev.herdr.android.ui.terminal.QuickReplyAction
@@ -38,6 +36,7 @@ import dev.herdr.android.ui.terminal.StructuredTerminalReader
 import dev.herdr.android.ui.terminal.TerminalDialect
 import dev.herdr.android.ui.terminal.TerminalSemanticBlock
 import dev.herdr.android.ui.terminal.TerminalTranscriptUiState
+import dev.herdr.android.ui.terminal.TranscriptSessionAssembler
 import dev.herdr.android.ui.theme.HerdrColors
 import dev.herdr.android.ui.theme.HerdrThemePreset
 import dev.herdr.android.ui.theme.HerdrThemeTriad
@@ -145,7 +144,6 @@ class HerdrMainViewModel(
     val selectedTab: StateFlow<WorkspaceTab> = _selectedTab.asStateFlow()
 
     private val _navHistory = MutableStateFlow<List<WorkspaceTab>>(emptyList())
-    val navHistory: StateFlow<List<WorkspaceTab>> = _navHistory.asStateFlow()
 
     private val _appSettings = MutableStateFlow(HerdrAppSettings())
     val appSettings: StateFlow<HerdrAppSettings> = _appSettings.asStateFlow()
@@ -167,7 +165,6 @@ class HerdrMainViewModel(
     val profile: StateFlow<ConnectionProfile> = _profile.asStateFlow()
 
     val connectionState: StateFlow<ConnectionState> = controller.connectionState
-    val machines: StateFlow<List<MachineSummary>> = controller.machines
     val terminals: StateFlow<List<TerminalSummary>> = controller.terminals
 
     private val _statusFilter = MutableStateFlow<AgentStateWord?>(null)
@@ -176,20 +173,6 @@ class HerdrMainViewModel(
     val totalLiveCount: StateFlow<Int> = controller.terminals.map { list ->
         list.count { it.state == "live" }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, 0)
-
-    val statusCounts: StateFlow<Map<AgentStateWord, Int>> = controller.terminals.map { list ->
-        val live = list.filter { it.state == "live" }
-        mapOf(
-            AgentStateWord.BLOCKED to live.count {
-                it.agentStatus == AgentStateWord.BLOCKED || it.agentStatus == AgentStateWord.ERROR
-            },
-            AgentStateWord.WORKING to live.count { it.agentStatus == AgentStateWord.WORKING },
-            AgentStateWord.DONE to live.count { it.agentStatus == AgentStateWord.DONE },
-            AgentStateWord.IDLE to live.count {
-                it.agentStatus == AgentStateWord.IDLE || it.agentStatus == AgentStateWord.NONE
-            }
-        )
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     val agentTreeNodes: StateFlow<List<AgentTreeNode>> = combine(
         controller.terminals,
@@ -223,7 +206,6 @@ class HerdrMainViewModel(
     val acknowledgedDoneTurns: StateFlow<Map<String, Int>> = _acknowledgedDoneTurns.asStateFlow()
 
     private val _draftsByAddress = MutableStateFlow<Map<String, String>>(emptyMap())
-    val draftsByAddress: StateFlow<Map<String, String>> = _draftsByAddress.asStateFlow()
 
     private val _dispatchedReceipts = MutableStateFlow<Map<String, DispatchedReceipt>>(emptyMap())
     val dispatchedReceipts: StateFlow<Map<String, DispatchedReceipt>> = _dispatchedReceipts.asStateFlow()
@@ -834,15 +816,6 @@ class HerdrMainViewModel(
         }
     }
 
-    fun applyHostTarget(host: String, displayName: String) {
-        val updated = _profile.value.copy(
-            displayName = displayName,
-            host = host
-        )
-        _profile.value = updated
-        saveProfile(updated)
-    }
-
     fun checkForUpdates(silentIfUpToDate: Boolean = false) {
         if (_appUpdateState.value.status == UpdateStatus.CHECKING ||
             _appUpdateState.value.status == UpdateStatus.DOWNLOADING
@@ -1381,24 +1354,6 @@ class HerdrMainViewModel(
                 _toastBanner.value = "已释放 ${session.address} PTY 并还原桌面尺寸 ${origCols}×${origRows}"
             }.onFailure { err ->
                 _toastBanner.value = "释放 PTY 失败：${err.message}"
-            }
-        }
-    }
-
-    fun toggleAttachMode() {
-        val current = _activeSession.value ?: return
-        viewModelScope.launch {
-            val next = if (current.mode.value == AttachMode.OBSERVE) {
-                AttachMode.TAKEOVER
-            } else {
-                AttachMode.OBSERVE
-            }
-            lastDesiredAttachMode = next
-            current.setMode(next)
-            _toastBanner.value = if (next == AttachMode.OBSERVE) {
-                "已切换为只读观看模式"
-            } else {
-                "已切换为接管模式（可输入与发送按键）"
             }
         }
     }
@@ -2393,14 +2348,7 @@ class HerdrMainViewModel(
         val out = ArrayList<TranscriptRawEvent>(base.size + added.size)
         val seen = HashSet<String>(base.size + added.size)
         for (ev in (base + added)) {
-            val extra = when (ev) {
-                is TranscriptRawEvent.ToolStatusUpdate -> "err:${ev.callId}"
-                is TranscriptRawEvent.UserMessage -> "u:${ev.text.hashCode()}"
-                is TranscriptRawEvent.AssistantStep -> "a:${ev.stepIndex ?: ev.markdownContent.hashCode()}"
-                is TranscriptRawEvent.TokenUpdate -> "t:${ev.model.orEmpty()}:${ev.outputTokens}"
-            }
-            val key = "${ev.lineByteOffset}#$extra"
-            if (seen.add(key)) out.add(ev)
+            if (seen.add(TranscriptSessionAssembler.transcriptEventDedupKey(ev))) out.add(ev)
         }
         return out
     }

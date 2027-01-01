@@ -16,9 +16,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -29,15 +27,11 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Surface
@@ -45,20 +39,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -68,12 +58,11 @@ import androidx.compose.material3.SliderDefaults
 import kotlin.math.roundToInt
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -88,15 +77,8 @@ import dev.herdr.android.connection.HostPlatform
 import dev.herdr.android.connection.StageCheckState
 import dev.herdr.android.connection.ZeroTierNodePhase
 import dev.herdr.android.connection.ZeroTierOverlayState
-import dev.herdr.android.protocol.AgentStateWord
 import dev.herdr.android.protocol.AttachMode
-import dev.herdr.android.protocol.TerminalSession
-import dev.herdr.android.protocol.TerminalSummary
 import dev.herdr.android.service.HerdrKeepAliveCoordinator
-import dev.herdr.android.ui.terminal.AnsiTerminalParser
-import dev.herdr.android.ui.terminal.QuickReplyAction
-import dev.herdr.android.ui.terminal.StructuredTerminalReader
-import dev.herdr.android.ui.terminal.TerminalSemanticBlock
 import dev.herdr.android.ui.theme.HerdrColors
 import dev.herdr.android.ui.theme.HerdrThemePreset
 import dev.herdr.android.ui.theme.HerdrThemeSlot
@@ -107,7 +89,6 @@ import dev.herdr.android.ui.theme.formatColorHex
 import dev.herdr.android.ui.theme.hsvToColor
 import dev.herdr.android.ui.theme.palette
 import dev.herdr.android.ui.theme.parseHexColorOrNull
-import dev.herdr.android.update.AppUpdateManager
 import dev.herdr.android.update.AppUpdateState
 import dev.herdr.android.update.UpdateStatus
 import kotlinx.coroutines.delay
@@ -468,21 +449,8 @@ private fun ConnectionAndDiagnosticsPane(
 ) {
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
-    val lifecycleOwner = LocalLifecycleOwner.current
     var showQuickTargetOverride by remember { mutableStateOf(false) }
-    var batteryWhitelisted by remember {
-        mutableStateOf(HerdrKeepAliveCoordinator.isIgnoringBatteryOptimizations(context))
-    }
-
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                batteryWhitelisted = HerdrKeepAliveCoordinator.isIgnoringBatteryOptimizations(context)
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
+    var batteryWhitelisted by rememberBatteryOptimizationWhitelisted(context)
 
     val lanDefaultHost = appSettings.defaultLanHost.ifBlank { "192.168.1.100" }
     val ztDefaultHost = appSettings.defaultZeroTierHost.ifBlank { "10.147.17.100" }
@@ -1725,20 +1693,7 @@ private fun DefaultSettingsPane(
     var expandUpdateSection by remember { mutableStateOf(true) }
     var showZtIdentityPlaintext by remember { mutableStateOf(false) }
     var showSshKeyPlaintext by remember { mutableStateOf(false) }
-    val lifecycleOwner = LocalLifecycleOwner.current
-    var batteryWhitelisted by remember {
-        mutableStateOf(HerdrKeepAliveCoordinator.isIgnoringBatteryOptimizations(context))
-    }
-
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                batteryWhitelisted = HerdrKeepAliveCoordinator.isIgnoringBatteryOptimizations(context)
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
+    val batteryWhitelisted by rememberBatteryOptimizationWhitelisted(context)
 
     Column(
         modifier = Modifier
@@ -2884,19 +2839,35 @@ private fun DiagnosticsPipelineCard(
     }
 }
 
+@Composable
+private fun rememberBatteryOptimizationWhitelisted(context: Context): MutableState<Boolean> {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val batteryWhitelisted = remember {
+        mutableStateOf(HerdrKeepAliveCoordinator.isIgnoringBatteryOptimizations(context))
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                batteryWhitelisted.value = HerdrKeepAliveCoordinator.isIgnoringBatteryOptimizations(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    return batteryWhitelisted
+}
+
 private fun copySensitiveTextToClipboard(context: Context, label: String, secret: String) {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
     val clip = ClipData.newPlainText(label, secret)
-    if (Build.VERSION.SDK_INT >= 24) {
-        val extras = PersistableBundle().apply {
-            val extraKey = if (Build.VERSION.SDK_INT >= 33) {
-                ClipDescription.EXTRA_IS_SENSITIVE
-            } else {
-                "android.content.extra.IS_SENSITIVE"
-            }
-            putBoolean(extraKey, true)
+    val extras = PersistableBundle().apply {
+        val extraKey = if (Build.VERSION.SDK_INT >= 33) {
+            ClipDescription.EXTRA_IS_SENSITIVE
+        } else {
+            "android.content.extra.IS_SENSITIVE"
         }
-        clip.description.extras = extras
+        putBoolean(extraKey, true)
     }
+    clip.description.extras = extras
     cm.setPrimaryClip(clip)
 }

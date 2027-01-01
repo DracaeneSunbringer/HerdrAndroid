@@ -258,22 +258,20 @@ class HerdrKeepAliveService : Service() {
     }
 
     private fun ensureNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-            val existing = nm.getNotificationChannel(CHANNEL_ID)
-            if (existing == null) {
-                val channel = NotificationChannel(
-                    CHANNEL_ID,
-                    "Herdr 远端连接后台保活",
-                    NotificationManager.IMPORTANCE_LOW
-                ).apply {
-                    description = "保持 SSH、内置 ZeroTier 与远端终端流在后台及锁屏时不断线"
-                    setShowBadge(false)
-                    enableVibration(false)
-                    setSound(null, null)
-                }
-                nm.createNotificationChannel(channel)
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        val existing = nm.getNotificationChannel(CHANNEL_ID)
+        if (existing == null) {
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                "Herdr 远端连接后台保活",
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = "保持 SSH、内置 ZeroTier 与远端终端流在后台及锁屏时不断线"
+                setShowBadge(false)
+                enableVibration(false)
+                setSound(null, null)
             }
+            nm.createNotificationChannel(channel)
         }
     }
 

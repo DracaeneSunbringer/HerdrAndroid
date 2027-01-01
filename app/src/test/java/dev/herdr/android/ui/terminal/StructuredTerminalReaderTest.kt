@@ -1551,4 +1551,37 @@ class StructuredTerminalReaderTest {
             activity.tailLines.isEmpty()
         )
     }
+
+    @Test
+    fun computeIsToolHeadMatchesCaseInsensitiveRetryAndLiveStatus() {
+        val agyRetryScreen = """
+            > 继续执行
+            ● model unavailable (attempt 2/10), retrying in 12s
+            已完成。
+        """.trimIndent()
+        val agySnap = StructuredTerminalReader.analyzeWorkbench(
+            agyRetryScreen,
+            TerminalSummary(address = "t90", agentApp = "antigravity", agentStatus = AgentStateWord.WORKING)
+        )
+        val agyTools = agySnap.blocks.filterIsInstance<TerminalSemanticBlock.ToolGroupBlock>()
+        assertTrue(
+            "Expected case-insensitive 'model unavailable' retry row to be classified as tool head",
+            agyTools.any { grp -> grp.steps.any { it.contains("attempt 2/10", ignoreCase = true) } }
+        )
+
+        val codexLiveScreen = """
+            › 运行测试
+            • Working (12s • ESC TO INTERRUPT)
+            • 全部通过。
+        """.trimIndent()
+        val codexSnap = StructuredTerminalReader.analyzeWorkbench(
+            codexLiveScreen,
+            TerminalSummary(address = "t91", agentApp = "codex", agentStatus = AgentStateWord.WORKING)
+        )
+        val codexTools = codexSnap.blocks.filterIsInstance<TerminalSemanticBlock.ToolGroupBlock>()
+        assertTrue(
+            "Expected case-insensitive 'ESC TO INTERRUPT' live status row to be classified as tool head",
+            codexTools.isNotEmpty()
+        )
+    }
 }

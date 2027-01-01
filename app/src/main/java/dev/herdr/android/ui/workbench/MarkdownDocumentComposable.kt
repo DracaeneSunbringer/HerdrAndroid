@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -50,6 +49,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.herdr.android.ui.components.HerdrAlertCalloutCard
 import dev.herdr.android.ui.components.HerdrDivider
 import dev.herdr.android.ui.components.HerdrIcons
 import dev.herdr.android.ui.components.HerdrShapes
@@ -912,52 +912,8 @@ private fun QuoteNodeView(
     rawMarkdown: String,
     onCopy: (String) -> Unit
 ) {
-    val barColor = when (node.alertType) {
-        "CAUTION" -> HerdrColors.Blocked
-        "WARNING" -> HerdrColors.Working
-        "TIP" -> HerdrColors.Done
-        else -> HerdrColors.Accent
-    }
-    val alertMeta = when (node.alertType) {
-        "CAUTION" -> HerdrIcons.AlertTriangle to "注意"
-        "WARNING" -> HerdrIcons.AlertTriangle to "警告"
-        "TIP" -> HerdrIcons.Sparkle to "提示"
-        "IMPORTANT" -> HerdrIcons.InfoCircle to "重要"
-        "NOTE" -> HerdrIcons.InfoCircle to "说明"
-        else -> null
-    }
     val body = node.lines.joinToString("\n")
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(HerdrShapes.Small)
-            .background(HerdrColors.Surface)
-            .border(0.6.dp, HerdrColors.Border, HerdrShapes.Small)
-            .drawBehind {
-                drawRect(color = barColor, size = Size(2.5.dp.toPx(), size.height))
-            }
-            .padding(start = 13.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        if (alertMeta != null) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                Icon(
-                    imageVector = alertMeta.first,
-                    contentDescription = null,
-                    tint = barColor,
-                    modifier = Modifier.size(13.dp)
-                )
-                Text(
-                    text = alertMeta.second,
-                    style = HerdrType.Caption,
-                    color = barColor,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-        }
+    HerdrAlertCalloutCard(alertKind = node.alertType) {
         if (body.isNotBlank()) {
             RichInlineText(
                 text = body,

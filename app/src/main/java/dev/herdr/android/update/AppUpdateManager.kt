@@ -3,7 +3,6 @@ package dev.herdr.android.update
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import dev.herdr.android.BuildConfig
@@ -281,7 +280,7 @@ object AppUpdateManager {
     fun installDownloadedApk(context: Context, apkFile: File): Result<Boolean> {
         return runCatching {
             require(apkFile.isFile && apkFile.length() > 0L) { "未找到已下载的更新包文件" }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
+            if (!context.packageManager.canRequestPackageInstalls()) {
                 val permIntent = Intent(
                     Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                     Uri.parse("package:${context.packageName}")

@@ -683,6 +683,56 @@ class RemoteTranscriptSidecarTest {
         }
     }
 
+    @Test
+    fun readStepOutputScansBackwardAcrossBomAndCrlfChunks() = runBlocking {
+        val home = File(tempFolder.root, "home_step_bom").apply { mkdirs() }
+        val agyRoot = File(home, ".gemini/antigravity-cli").apply { mkdirs() }
+        val uuid = "cccccccc-dddd-eeee-ffff-111111111111"
+        val logsDir = File(agyRoot, "brain/$uuid/.system_generated/logs").apply { mkdirs() }
+        val compactLog = File(logsDir, "transcript.jsonl")
+        val fullLog = File(logsDir, "transcript_full.jsonl")
+        compactLog.writeText("", StandardCharsets.UTF_8)
+
+        val step1Line = org.json.JSONObject()
+            .put("step_index", 1)
+            .put("type", "GENERIC")
+            .put("content", "bom-first-line-output")
+            .toString()
+        val fillerLine = org.json.JSONObject()
+            .put("step_index", 2)
+            .put("type", "PLANNER_RESPONSE")
+            .put("content", "x".repeat(4_000))
+            .toString()
+        val sb = StringBuilder()
+        sb.append('\uFEFF').append(step1Line).append("\r\n")
+        repeat(160) {
+            sb.append(fillerLine).append("\r\n")
+        }
+        fullLog.writeText(sb.toString(), StandardCharsets.UTF_8)
+
+        val fakeSsh = object : AuthenticatedSshConnection {
+            override val hostKeyFingerprint = "local-sftp"
+            override suspend fun exec(command: String): SshHcExecChannel =
+                throw AssertionError("exec() must not be called")
+
+            override suspend fun openSftp(): SshSftpChannel = LocalFsSftpChannel(home, maxPacketBytes = 32_768)
+            override fun close() = Unit
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val sidecar = RemoteTranscriptSidecar(fakeSsh, HostPlatform.WINDOWS, scope)
+        try {
+            val output = sidecar.readStepOutput(
+                agentKind = TranscriptAgentKind.ANTIGRAVITY,
+                path = toTestSftpPath(compactLog),
+                stepIndex = 1
+            )
+            assertEquals("bom-first-line-output", output)
+        } finally {
+            sidecar.close()
+            scope.cancel()
+        }
+    }
+
     private fun toTestSftpPath(file: File): String {
         val slash = file.absolutePath.replace('\\', '/')
         return if (slash.length >= 2 && slash[0].isLetter() && slash[1] == ':') "/$slash" else slash

@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.herdr.android.ui.components.HerdrBottomSheetOverlay
 import dev.herdr.android.ui.components.HerdrButton
 import dev.herdr.android.ui.components.HerdrButtonKind
 import dev.herdr.android.ui.components.HerdrDivider
@@ -1665,78 +1666,42 @@ fun AgySlashCommandCenterSheet(
     onRunCommand: (commandText: String, expectModal: AgySlashModalKind?) -> Unit
 ) {
     if (!visible) return
-    BackHandler(enabled = true, onBack = onDismiss)
 
     var selectedParamSpec by remember { mutableStateOf<AgySlashCatalog.SlashCommandSpec?>(null) }
     var argText by remember(selectedParamSpec?.cmd) { mutableStateOf("") }
     var armedClearConfirm by remember { mutableStateOf(false) }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.56f))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onDismiss
-            ),
-        contentAlignment = Alignment.BottomCenter
+    HerdrBottomSheetOverlay(
+        onDismiss = onDismiss,
+        cornerRadius = 22.dp,
+        containerColor = HerdrColors.Canvas,
+        borderWidth = 1.dp,
+        scrimAlpha = 0.56f,
+        closeButtonSize = 32.dp,
+        closeIconSize = 18.dp,
+        closeContentDescription = "关闭命令中心",
+        contentSpacing = 12.dp,
+        headerContent = {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    "/ Antigravity 斜杠命令中心",
+                    style = HerdrType.Heading,
+                    color = HerdrColors.Foreground
+                )
+                val modeTxt = agyState?.agentMode?.label ?: "未知模式"
+                val modelTxt = agyState?.activeModelSummary ?: "默认模型"
+                val effortTxt = agyState?.activeEffort?.let { " · $it" }.orEmpty()
+                OneLine("$modeTxt · $modelTxt$effortTxt", HerdrType.Caption, HerdrColors.Muted)
+            }
+        }
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
-                .background(HerdrColors.Canvas)
-                .border(
-                    width = 1.dp,
-                    color = HerdrColors.Border,
-                    shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
-                )
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {}
-                )
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .heightIn(max = 430.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Sheet header + perceived state badge
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        "/ Antigravity 斜杠命令中心",
-                        style = HerdrType.Heading,
-                        color = HerdrColors.Foreground
-                    )
-                    val modeTxt = agyState?.agentMode?.label ?: "未知模式"
-                    val modelTxt = agyState?.activeModelSummary ?: "默认模型"
-                    val effortTxt = agyState?.activeEffort?.let { " · $it" }.orEmpty()
-                    OneLine("$modeTxt · $modelTxt$effortTxt", HerdrType.Caption, HerdrColors.Muted)
-                }
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(HerdrColors.Raised)
-                        .clickable(onClick = onDismiss),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Default.Close, "关闭命令中心", tint = HerdrColors.Muted, modifier = Modifier.size(18.dp))
-                }
-            }
-
-            HerdrDivider()
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 430.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
                 // 1. Execution Mode Switcher (Shift+Tab closed-loop)
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("执行模式（Shift+Tab 闭环切换）", style = HerdrType.Caption, color = HerdrColors.Muted, fontWeight = FontWeight.SemiBold)
@@ -1963,4 +1928,3 @@ fun AgySlashCommandCenterSheet(
             }
         }
     }
-}

@@ -405,7 +405,6 @@ internal object AgyInteractiveParser {
     private val searchPlaceholderRegex = Regex("(?i)^Type to search\\b.*$")
     private val shortRuleRegex = Regex("^[─━═]{4,}$")
     private val splitColumnsRegex = Regex("\\s{2,}")
-    private val tabActiveSegmentRegex = Regex("(?:\\[([^\\]]+)]|\\(([^)]+)\\)|●\\s*(\\S[^·|]{1,24}))")
     private val btwSpinnerLineRegex = Regex("^[\\u2800-\\u28FF✻✽✶✳✢]\\s+(.+)$")
     private val btwFooterLineRegex = Regex("(?i)(?:Tab to expand|Enter/Esc to (?:cancel|dismiss)|esc to (?:cancel|dismiss))")
 
