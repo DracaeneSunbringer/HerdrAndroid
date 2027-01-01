@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /**
@@ -209,8 +210,34 @@ fun hsvToColor(hue: Float, saturation: Float, value: Float): Color {
     )
 }
 
+private fun srgbChannelToLinear(channel: Float): Float {
+    val c = channel.coerceIn(0f, 1f).toDouble()
+    return if (c <= 0.04045) {
+        (c / 12.92).toFloat()
+    } else {
+        ((c + 0.055) / 1.055).pow(2.4).toFloat()
+    }
+}
+
+/**
+ * WCAG 2.2 relative luminance using sRGB gamma linearization.
+ */
 fun colorLuminance(color: Color): Float {
-    return 0.2126f * color.red + 0.7152f * color.green + 0.0722f * color.blue
+    val r = srgbChannelToLinear(color.red)
+    val g = srgbChannelToLinear(color.green)
+    val b = srgbChannelToLinear(color.blue)
+    return 0.2126f * r + 0.7152f * g + 0.0722f * b
+}
+
+/**
+ * WCAG 2.2 contrast ratio between two opaque colors (range 1.0..21.0).
+ */
+fun contrastRatio(fg: Color, bg: Color): Float {
+    val l1 = colorLuminance(fg)
+    val l2 = colorLuminance(bg)
+    val lighter = max(l1, l2)
+    val darker = min(l1, l2)
+    return (lighter + 0.05f) / (darker + 0.05f)
 }
 
 private fun blendColors(base: Color, overlay: Color, ratio: Float): Color {
@@ -241,8 +268,10 @@ private fun darkenLightSurface(canvas: Color, delta: Float): Color {
     )
 }
 
-private fun contrastOnColor(bg: Color): Color {
-    return if (colorLuminance(bg) > 0.50f) Color(0xFF09090B) else Color(0xFFFFFFFF)
+fun contrastOnColor(bg: Color): Color {
+    val dark = Color(0xFF09090B)
+    val light = Color(0xFFFFFFFF)
+    return if (contrastRatio(dark, bg) >= contrastRatio(light, bg)) dark else light
 }
 
 data class HerdrColorPalette(
@@ -264,6 +293,7 @@ data class HerdrColorPalette(
     val workingSubtle: Color,
     val blocked: Color,
     val blockedSubtle: Color,
+    val onBlocked: Color = contrastOnColor(blocked),
     val done: Color,
     val doneSubtle: Color,
     val idle: Color,
@@ -284,11 +314,11 @@ fun HerdrThemePreset.basePalette(): HerdrColorPalette = when (this) {
         surface = Color(0xFF141519),
         raised = Color(0xFF1C1E24),
         hover = Color(0xFF252830),
-        border = Color(0xFF262830),
-        inputBorder = Color(0xFF343742),
+        border = Color(0xFF656B7A),
+        inputBorder = Color(0xFF727888),
         foreground = Color(0xFFEEEFF2),
-        muted = Color(0xFFA0A4B0),
-        dim = Color(0xFF717582),
+        muted = Color(0xFFA6AAB6),
+        dim = Color(0xFF9297A5),
         accent = Color(0xFFEDEDEF),
         accentSubtle = Color(0xFF23252E),
         onAccent = Color(0xFF09090B),
@@ -296,9 +326,10 @@ fun HerdrThemePreset.basePalette(): HerdrColorPalette = when (this) {
         workingSubtle = Color(0xFF2A2316),
         blocked = Color(0xFFF07A80),
         blockedSubtle = Color(0xFF2D1719),
+        onBlocked = Color(0xFF09090B),
         done = Color(0xFF62CC94),
         doneSubtle = Color(0xFF14291E),
-        idle = Color(0xFF6E6E77)
+        idle = Color(0xFF9094A2)
     )
 
     HerdrThemePreset.TOKYO_NIGHT -> HerdrColorPalette(
@@ -308,11 +339,11 @@ fun HerdrThemePreset.basePalette(): HerdrColorPalette = when (this) {
         surface = Color(0xFF1B1C25),
         raised = Color(0xFF23252F),
         hover = Color(0xFF2B2D3A),
-        border = Color(0xFF262834),
-        inputBorder = Color(0xFF333647),
+        border = Color(0xFF686E84),
+        inputBorder = Color(0xFF767D96),
         foreground = Color(0xFFCDD3EE),
-        muted = Color(0xFF9AA2C4),
-        dim = Color(0xFF7A82AA),
+        muted = Color(0xFFA4ACD0),
+        dim = Color(0xFF99A1C5),
         accent = Color(0xFF82A6F5),
         accentSubtle = Color(0xFF1E2740),
         onAccent = Color(0xFF0E1222),
@@ -320,9 +351,10 @@ fun HerdrThemePreset.basePalette(): HerdrColorPalette = when (this) {
         workingSubtle = Color(0xFF2A2419),
         blocked = Color(0xFFF2808F),
         blockedSubtle = Color(0xFF2D1A21),
+        onBlocked = Color(0xFF09090B),
         done = Color(0xFF7FD3C3),
         doneSubtle = Color(0xFF152D2A),
-        idle = Color(0xFF656C92)
+        idle = Color(0xFF969EC2)
     )
 
     HerdrThemePreset.CATPPUCCIN_MOCHA -> HerdrColorPalette(
@@ -332,11 +364,11 @@ fun HerdrThemePreset.basePalette(): HerdrColorPalette = when (this) {
         surface = Color(0xFF1A1A24),
         raised = Color(0xFF22222E),
         hover = Color(0xFF2B2B39),
-        border = Color(0xFF262633),
-        inputBorder = Color(0xFF34344A),
+        border = Color(0xFF6C6C86),
+        inputBorder = Color(0xFF797996),
         foreground = Color(0xFFD5DBF2),
-        muted = Color(0xFFA7ADC6),
-        dim = Color(0xFF8A8FA8),
+        muted = Color(0xFFA9B0CA),
+        dim = Color(0xFF9A9FB9),
         accent = Color(0xFFE5C07B),
         accentSubtle = Color(0xFF2E281C),
         onAccent = Color(0xFF17130B),
@@ -344,9 +376,10 @@ fun HerdrThemePreset.basePalette(): HerdrColorPalette = when (this) {
         workingSubtle = Color(0xFF2E231C),
         blocked = Color(0xFFF08FA8),
         blockedSubtle = Color(0xFF2E1A23),
+        onBlocked = Color(0xFF09090B),
         done = Color(0xFFA2DB9E),
         doneSubtle = Color(0xFF1C2B20),
-        idle = Color(0xFF70748C)
+        idle = Color(0xFF979BB6)
     )
 
     HerdrThemePreset.NORD_FROST -> HerdrColorPalette(
@@ -356,21 +389,22 @@ fun HerdrThemePreset.basePalette(): HerdrColorPalette = when (this) {
         surface = Color(0xFF2A2F39),
         raised = Color(0xFF323844),
         hover = Color(0xFF3A414F),
-        border = Color(0xFF343A46),
-        inputBorder = Color(0xFF434B5B),
+        border = Color(0xFF7A8499),
+        inputBorder = Color(0xFF8893AA),
         foreground = Color(0xFFE9EDF3),
-        muted = Color(0xFFA9B4C6),
-        dim = Color(0xFF8592AA),
+        muted = Color(0xFFB4C0D3),
+        dim = Color(0xFFABB7CB),
         accent = Color(0xFF8DC3D2),
         accentSubtle = Color(0xFF2C3C46),
         onAccent = Color(0xFF16222A),
         working = Color(0xFFE6C88E),
         workingSubtle = Color(0xFF39352A),
-        blocked = Color(0xFFE38790),
+        blocked = Color(0xFFF0929B),
         blockedSubtle = Color(0xFF3A2B30),
+        onBlocked = Color(0xFF09090B),
         done = Color(0xFFA9C793),
         doneSubtle = Color(0xFF2E372B),
-        idle = Color(0xFF7F8BA2)
+        idle = Color(0xFFA8B4C8)
     )
 
     HerdrThemePreset.ALABASTER_LIGHT -> HerdrColorPalette(
@@ -380,21 +414,22 @@ fun HerdrThemePreset.basePalette(): HerdrColorPalette = when (this) {
         surface = Color(0xFFFFFFFF),
         raised = Color(0xFFF1F3F7),
         hover = Color(0xFFE7ECF3),
-        border = Color(0xFFE2E6EE),
-        inputBorder = Color(0xFFD0D7E2),
+        border = Color(0xFF7E8696),
+        inputBorder = Color(0xFF6C7485),
         foreground = Color(0xFF111827),
         muted = Color(0xFF4B5563),
-        dim = Color(0xFF6B7280),
-        accent = Color(0xFF2563EB),
+        dim = Color(0xFF5D6472),
+        accent = Color(0xFF1D4ED8),
         accentSubtle = Color(0xFFEFF4FF),
         onAccent = Color(0xFFFFFFFF),
-        working = Color(0xFFB45309),
+        working = Color(0xFF9A4406),
         workingSubtle = Color(0xFFFFFBEB),
-        blocked = Color(0xFFDC2626),
+        blocked = Color(0xFFB91C1C),
         blockedSubtle = Color(0xFFFEF2F2),
-        done = Color(0xFF059669),
+        onBlocked = Color(0xFFFFFFFF),
+        done = Color(0xFF046C4E),
         doneSubtle = Color(0xFFECFDF5),
-        idle = Color(0xFF9CA3AF)
+        idle = Color(0xFF5F6674)
     )
 
     HerdrThemePreset.SOLARIZED_WARM -> HerdrColorPalette(
@@ -404,21 +439,22 @@ fun HerdrThemePreset.basePalette(): HerdrColorPalette = when (this) {
         surface = Color(0xFFFFFFFF),
         raised = Color(0xFFF2EFE8),
         hover = Color(0xFFE8E3D8),
-        border = Color(0xFFE5DFD3),
-        inputBorder = Color(0xFFD5CEC0),
+        border = Color(0xFF827C6F),
+        inputBorder = Color(0xFF716B5F),
         foreground = Color(0xFF1F1E1B),
         muted = Color(0xFF57534A),
-        dim = Color(0xFF7D776B),
-        accent = Color(0xFF0F766E),
+        dim = Color(0xFF625D52),
+        accent = Color(0xFF0F6B64),
         accentSubtle = Color(0xFFE6F4F1),
         onAccent = Color(0xFFFFFFFF),
-        working = Color(0xFFB45309),
+        working = Color(0xFF9A4406),
         workingSubtle = Color(0xFFFEF6E6),
-        blocked = Color(0xFFC83333),
+        blocked = Color(0xFFB52323),
         blockedSubtle = Color(0xFFFCECEC),
-        done = Color(0xFF15803D),
+        onBlocked = Color(0xFFFFFFFF),
+        done = Color(0xFF136F35),
         doneSubtle = Color(0xFFE9F7EE),
-        idle = Color(0xFF968F82)
+        idle = Color(0xFF656055)
     )
 }
 
@@ -436,7 +472,7 @@ fun HerdrThemePreset.palette(triad: HerdrThemeTriad = HerdrThemeTriad()): HerdrC
     }
 
     val derivedIsLight = if (customCanvas != null) {
-        colorLuminance(customCanvas) > 0.45f
+        colorLuminance(customCanvas) > 0.179f
     } else {
         base.isLight
     }
@@ -456,25 +492,25 @@ fun HerdrThemePreset.palette(triad: HerdrThemeTriad = HerdrThemeTriad()): HerdrC
     if (customCanvas != null) {
         if (derivedIsLight) {
             val lum = colorLuminance(customCanvas)
-            surface = if (lum > 0.94f) Color(0xFFFFFFFF) else blendColors(customCanvas, Color.White, 0.68f)
+            surface = if (lum > 0.88f) Color(0xFFFFFFFF) else blendColors(customCanvas, Color.White, 0.68f)
             raised = darkenLightSurface(customCanvas, 0.042f)
             hover = darkenLightSurface(customCanvas, 0.082f)
-            border = darkenLightSurface(customCanvas, 0.095f)
-            inputBorder = darkenLightSurface(customCanvas, 0.155f)
-            foreground = blendColors(Color(0xFF18181B), customCanvas, 0.08f)
-            muted = blendColors(Color(0xFF52525B), customCanvas, 0.12f)
-            dim = blendColors(Color(0xFF6E6E78), customCanvas, 0.15f)
-            idle = blendColors(Color(0xFF8A8A94), customCanvas, 0.18f)
+            border = darkenLightSurface(customCanvas, 0.48f)
+            inputBorder = darkenLightSurface(customCanvas, 0.56f)
+            foreground = blendColors(Color(0xFF111827), customCanvas, 0.06f)
+            muted = blendColors(Color(0xFF474E5A), customCanvas, 0.08f)
+            dim = blendColors(Color(0xFF4F5663), customCanvas, 0.08f)
+            idle = blendColors(Color(0xFF525966), customCanvas, 0.08f)
         } else {
             surface = liftDarkSurface(customCanvas, 0.042f)
             raised = liftDarkSurface(customCanvas, 0.082f)
             hover = liftDarkSurface(customCanvas, 0.125f)
-            border = liftDarkSurface(customCanvas, 0.105f)
-            inputBorder = liftDarkSurface(customCanvas, 0.165f)
-            foreground = blendColors(Color(0xFFECECEF), customCanvas, 0.08f)
-            muted = blendColors(Color(0xFFA1A3B0), customCanvas, 0.14f)
-            dim = blendColors(Color(0xFF767886), customCanvas, 0.18f)
-            idle = blendColors(Color(0xFF6C6E7C), customCanvas, 0.20f)
+            border = liftDarkSurface(customCanvas, 0.42f)
+            inputBorder = liftDarkSurface(customCanvas, 0.48f)
+            foreground = blendColors(Color(0xFFECECEF), customCanvas, 0.06f)
+            muted = blendColors(Color(0xFFB4B7C6), customCanvas, 0.08f)
+            dim = blendColors(Color(0xFFA2A6B8), customCanvas, 0.08f)
+            idle = blendColors(Color(0xFF9EA2B4), customCanvas, 0.08f)
         }
     } else {
         surface = base.surface
@@ -488,7 +524,7 @@ fun HerdrThemePreset.palette(triad: HerdrThemeTriad = HerdrThemeTriad()): HerdrC
         idle = base.idle
     }
 
-    val subtleRatio = if (derivedIsLight) 0.13f else 0.18f
+    val subtleRatio = if (derivedIsLight) 0.11f else 0.12f
 
     val resolvedAccent = when {
         customAccent != null -> customAccent
@@ -531,7 +567,7 @@ fun HerdrThemePreset.palette(triad: HerdrThemeTriad = HerdrThemeTriad()): HerdrC
     val resolvedBlocked = if (derivedIsLight == base.isLight) {
         base.blocked
     } else if (derivedIsLight) {
-        Color(0xFFD1344A)
+        Color(0xFFB91C1C)
     } else {
         Color(0xFFF07A80)
     }
@@ -540,6 +576,7 @@ fun HerdrThemePreset.palette(triad: HerdrThemeTriad = HerdrThemeTriad()): HerdrC
     } else {
         blendColors(surface, resolvedBlocked, subtleRatio)
     }
+    val resolvedOnBlocked = contrastOnColor(resolvedBlocked)
 
     return HerdrColorPalette(
         preset = this,
@@ -560,6 +597,7 @@ fun HerdrThemePreset.palette(triad: HerdrThemeTriad = HerdrThemeTriad()): HerdrC
         workingSubtle = resolvedWorkingSubtle,
         blocked = resolvedBlocked,
         blockedSubtle = resolvedBlockedSubtle,
+        onBlocked = resolvedOnBlocked,
         done = resolvedDone,
         doneSubtle = resolvedDoneSubtle,
         idle = idle,
@@ -599,6 +637,7 @@ object HerdrColors {
     val WorkingSubtle: Color get() = currentPalette.workingSubtle
     val Blocked: Color get() = currentPalette.blocked
     val BlockedSubtle: Color get() = currentPalette.blockedSubtle
+    val OnBlocked: Color get() = currentPalette.onBlocked
     val Done: Color get() = currentPalette.done
     val DoneSubtle: Color get() = currentPalette.doneSubtle
     val Idle: Color get() = currentPalette.idle
@@ -665,7 +704,8 @@ fun HerdrAndroidTheme(
             surfaceVariant = palette.raised,
             onSurfaceVariant = palette.muted,
             outline = palette.border,
-            error = palette.blocked
+            error = palette.blocked,
+            onError = palette.onBlocked
         )
     } else {
         darkColorScheme(
@@ -683,7 +723,8 @@ fun HerdrAndroidTheme(
             surfaceVariant = palette.raised,
             onSurfaceVariant = palette.muted,
             outline = palette.border,
-            error = palette.blocked
+            error = palette.blocked,
+            onError = palette.onBlocked
         )
     }
 

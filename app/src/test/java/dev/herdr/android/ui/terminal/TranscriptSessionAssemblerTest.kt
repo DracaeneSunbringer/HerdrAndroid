@@ -8,10 +8,10 @@ import dev.herdr.android.protocol.TranscriptToolCallSummary
 import dev.herdr.android.ui.workbench.CodeHighlightPalette
 import dev.herdr.android.ui.workbench.CodeSyntaxHighlighter
 import dev.herdr.android.ui.workbench.DiffLineKind
-import dev.herdr.android.ui.workbench.HERDR_LINK_TAG
 import dev.herdr.android.ui.workbench.buildRichMarkdownAnnotatedString
 import dev.herdr.android.ui.workbench.parseUnifiedDiffLines
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import org.junit.Assert.*
@@ -402,8 +402,9 @@ class TranscriptSessionAssemblerTest {
         val linkFg = Color(0xFF0077CC)
         val strikeFg = Color(0xFF888888)
 
-        val input = "已改造为 **SSHJ `SFTPClient` + Kotlin 本地解析**，详见 [RemoteTranscriptSidecar.kt](file:///D:/Code/RemoteTranscriptSidecar.kt#L179)。"
-        val out = buildRichMarkdownAnnotatedString(input, codeBg, codeFg, linkFg, strikeFg)
+        val clicked = mutableListOf<String>()
+        val input = "已改造为 **SSHJ `SFTPClient` + Kotlin 本地解析**，详见 [RemoteTranscriptSidecar.kt](file:///D:/Code/RemoteTranscriptSidecar.kt#L179) 与 [WCAG](https://www.w3.org/TR/WCAG22/)。"
+        val out = buildRichMarkdownAnnotatedString(input, codeBg, codeFg, linkFg, strikeFg, onLinkClick = { clicked.add(it) })
         val rendered = out.text
 
         assertFalse("Raw backticks must not appear: $rendered", rendered.contains('`'))
@@ -411,6 +412,7 @@ class TranscriptSessionAssemblerTest {
         assertTrue(rendered.contains("SSHJ "))
         assertTrue(rendered.contains("SFTPClient"))
         assertTrue("File pill with line hint expected in: $rendered", rendered.contains("RemoteTranscriptSidecar.kt:179"))
+        assertTrue("Web link text expected in: $rendered", rendered.contains("WCAG"))
 
         val codeStart = rendered.indexOf("SFTPClient")
         assertTrue(codeStart >= 0)
@@ -418,9 +420,15 @@ class TranscriptSessionAssemblerTest {
         assertTrue(stylesAtCode.any { it.item.fontWeight == FontWeight.SemiBold })
         assertTrue(stylesAtCode.any { it.item.fontFamily == FontFamily.Monospace })
 
-        val links = out.getStringAnnotations(HERDR_LINK_TAG, 0, out.length)
-        assertEquals(1, links.size)
-        assertEquals("D:/Code/RemoteTranscriptSidecar.kt#L179", links.single().item)
+        val links = out.getLinkAnnotations(0, out.length)
+        assertEquals(2, links.size)
+        val fileLink = links[0].item as LinkAnnotation.Clickable
+        val webLink = links[1].item as LinkAnnotation.Clickable
+        assertEquals("D:/Code/RemoteTranscriptSidecar.kt#L179", fileLink.tag)
+        assertEquals("https://www.w3.org/TR/WCAG22/", webLink.tag)
+        fileLink.linkInteractionListener?.onClick(fileLink)
+        webLink.linkInteractionListener?.onClick(webLink)
+        assertEquals(listOf("D:/Code/RemoteTranscriptSidecar.kt#L179", "https://www.w3.org/TR/WCAG22/"), clicked)
     }
 
     @Test
