@@ -121,26 +121,13 @@ fun FleetInboxPane(
         result
     }
 
-    fun isUrgent(t: TerminalSummary) = t.agentStatus == AgentStateWord.BLOCKED || t.agentStatus == AgentStateWord.ERROR
-    fun isReadyDone(t: TerminalSummary) = t.agentStatus == AgentStateWord.DONE && acknowledgedDoneTurns[t.address] != t.turn
-    fun isQuiet(t: TerminalSummary) = t.agentStatus == AgentStateWord.IDLE || t.agentStatus == AgentStateWord.NONE ||
-        (t.agentStatus == AgentStateWord.DONE && acknowledgedDoneTurns[t.address] == t.turn)
-
-    val (urgentCount, readyCount, workingCount, quietCount) = remember(liveTerminals, acknowledgedDoneTurns) {
-        var u = 0
-        var r = 0
-        var w = 0
-        var q = 0
-        for (t in liveTerminals) {
-            when {
-                isUrgent(t) -> u++
-                isReadyDone(t) -> r++
-                t.agentStatus == AgentStateWord.WORKING -> w++
-                isQuiet(t) -> q++
-            }
-        }
-        listOf(u, r, w, q)
+    val bucketCounts = remember(liveTerminals, acknowledgedDoneTurns) {
+        countFleetInboxBuckets(liveTerminals, acknowledgedDoneTurns)
     }
+    val urgentCount = bucketCounts.urgent
+    val readyCount = bucketCounts.ready
+    val workingCount = bucketCounts.working
+    val quietCount = bucketCounts.quiet
 
     val (urgentNodes, readyNodes, workingNodes, quietNodes) = remember(nodes, acknowledgedDoneTurns) {
         val u = ArrayList<AgentTreeNode>()
@@ -148,12 +135,11 @@ fun FleetInboxPane(
         val w = ArrayList<AgentTreeNode>()
         val q = ArrayList<AgentTreeNode>()
         for (node in nodes) {
-            val s = node.summary
-            when {
-                isUrgent(s) -> u.add(node)
-                isReadyDone(s) -> r.add(node)
-                s.agentStatus == AgentStateWord.WORKING -> w.add(node)
-                isQuiet(s) -> q.add(node)
+            when (classifyFleetInboxBucket(node.summary, acknowledgedDoneTurns)) {
+                FleetInboxBucket.URGENT -> u.add(node)
+                FleetInboxBucket.READY -> r.add(node)
+                FleetInboxBucket.WORKING -> w.add(node)
+                FleetInboxBucket.QUIET -> q.add(node)
             }
         }
         listOf(u, r, w, q)
