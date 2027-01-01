@@ -2,12 +2,12 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>CyclomaticComplexMethod:AndroidZeroTierOverlayTransport.kt$AndroidZeroTierOverlayTransport$override suspend fun ensureReadyAndCreateSocketFactory( profile: ConnectionProfile, onProgress: (String) -&gt; Unit ): SocketFactory</ID>
+    <ID>CyclomaticComplexMethod:AndroidZeroTierOverlayTransport.kt$AndroidZeroTierOverlayTransport$override suspend fun ensureReadyAndCreateSocketFactory( profile: ConnectionProfile, onProgress: (String) -&gt; Unit, ): SocketFactory</ID>
     <ID>EmptyFunctionBlock:AndroidZeroTierPlanetSelectionTest.kt$AndroidZeroTierPlanetSelectionTest.SimplePrefs${}</ID>
     <ID>EmptyFunctionBlock:AndroidZeroTierPlanetSelectionTest.kt$AndroidZeroTierPlanetSelectionTest.SimplePrefs.&lt;no name provided&gt;${}</ID>
     <ID>EmptyFunctionBlock:ZtProxySocketTest.kt$ZtProxySocketTest.FakeApi${}</ID>
     <ID>InstanceOfCheckForException:AndroidZeroTierOverlayTransport.kt$AndroidZeroTierOverlayTransport$error is LinkageError</ID>
-    <ID>LongMethod:AndroidZeroTierOverlayTransport.kt$AndroidZeroTierOverlayTransport$override suspend fun ensureReadyAndCreateSocketFactory( profile: ConnectionProfile, onProgress: (String) -&gt; Unit ): SocketFactory</ID>
+    <ID>LongMethod:AndroidZeroTierOverlayTransport.kt$AndroidZeroTierOverlayTransport$override suspend fun ensureReadyAndCreateSocketFactory( profile: ConnectionProfile, onProgress: (String) -&gt; Unit, ): SocketFactory</ID>
     <ID>MagicNumber:AndroidZeroTierOverlayTransport.kt$AndroidZeroTierOverlayTransport$100</ID>
     <ID>MagicNumber:AndroidZeroTierOverlayTransport.kt$AndroidZeroTierOverlayTransport$1024</ID>
     <ID>MagicNumber:AndroidZeroTierOverlayTransport.kt$AndroidZeroTierOverlayTransport$16</ID>
@@ -26,16 +26,12 @@
     <ID>MaxLineLength:AndroidZeroTierOverlayTransport.kt$AndroidZeroTierOverlayTransport$Runtime.state.value = previous.copy(phase = phase, networkIdHex = network, planetSummary = planet, statusDetail = detail)</ID>
     <ID>MaxLineLength:AndroidZeroTierOverlayTransport.kt$AndroidZeroTierOverlayTransport$if (Runtime.running.get() &amp;&amp; (Runtime.planetHash != hash || Runtime.storage != folder.absolutePath)) stopLocked()</ID>
     <ID>MaxLineLength:AndroidZeroTierOverlayTransport.kt$AndroidZeroTierOverlayTransport$if (System.nanoTime() &gt;= until) throw SocketTimeoutException("ZeroTier 等待超时；请检查 Planet 连通性并在网络控制器授权当前 Node ID")</ID>
-    <ID>MaxLineLength:AndroidZeroTierOverlayTransport.kt$AndroidZeroTierOverlayTransport$private</ID>
     <ID>MaxLineLength:AndroidZeroTierOverlayTransport.kt$AndroidZeroTierOverlayTransport$private fun sha256(bytes: ByteArray)</ID>
-    <ID>MaxLineLength:AndroidZeroTierOverlayTransport.kt$AndroidZeroTierOverlayTransport$publish(ZeroTierNodePhase.JOINING_NETWORK, networkHex, planet.label, "Node $node · 正在加入 $networkHex", onProgress)</ID>
     <ID>MaxLineLength:AndroidZeroTierOverlayTransport.kt$AndroidZeroTierOverlayTransport$publish(ZeroTierNodePhase.ONLINE, networkHex, planet.label, "Node $node · Planet 已连通", onProgress)</ID>
     <ID>MaxLineLength:AndroidZeroTierOverlayTransport.kt$AndroidZeroTierOverlayTransport$publish(ZeroTierNodePhase.READY, networkHex, planet.label, "Node $node · 虚拟 IPv4 $ipv4 已分配，准备建立目标连接", onProgress)</ID>
     <ID>MaxLineLength:AndroidZeroTierOverlayTransport.kt$AndroidZeroTierOverlayTransport$publish(ZeroTierNodePhase.STARTING, networkHex, selected.label, "初始化用户态节点与 ${selected.label}", onProgress)</ID>
     <ID>MaxLineLength:AndroidZeroTierOverlayTransport.kt$AndroidZeroTierOverlayTransport$return Planet(planetFile.inputStream().use(::readPlanet), preferences.getString("planet_label", "自定义 Planet") ?: "自定义 Planet")</ID>
     <ID>MaxLineLength:AndroidZeroTierOverlayTransport.kt$AndroidZeroTierOverlayTransport$val reported = if (error is LinkageError) IOException("无法加载应用内 ZeroTier 原生库，请安装包含当前设备 ABI 的完整 APK", error) else error</ID>
-    <ID>MaxLineLength:AndroidZeroTierOverlayTransport.kt$AndroidZeroTierOverlayTransport.OverlaySocketFactory$override fun createSocket(host: InetAddress, port: Int, localHost: InetAddress, localPort: Int): Socket</ID>
-    <ID>MaxLineLength:AndroidZeroTierOverlayTransport.kt$AndroidZeroTierOverlayTransport.OverlaySocketFactory$override fun createSocket(host: String, port: Int, localHost: InetAddress, localPort: Int): Socket</ID>
     <ID>MaxLineLength:AndroidZeroTierPlanetSelectionTest.kt$AndroidZeroTierPlanetSelectionTest.SimplePrefs$override fun registerOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?)</ID>
     <ID>MaxLineLength:AndroidZeroTierPlanetSelectionTest.kt$AndroidZeroTierPlanetSelectionTest.SimplePrefs$override fun unregisterOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?)</ID>
     <ID>MaxLineLength:ZeroTierIdentity.kt$ZeroTierIdentity.Companion$require(Regex("[0-9a-f]{10}:0:[0-9a-f]{128}:[0-9a-f]{128}").matches(value)) { "ZeroTier identity.secret 格式无效" }</ID>
