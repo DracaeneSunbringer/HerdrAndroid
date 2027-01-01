@@ -1,3 +1,4 @@
+import org.gradle.api.GradleException
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -5,6 +6,19 @@ plugins {
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
 }
+
+val releaseSigningEnvVars =
+    listOf(
+        "ANDROID_KEYSTORE_PATH",
+        "ANDROID_KEYSTORE_PASSWORD",
+        "ANDROID_KEY_ALIAS",
+        "ANDROID_KEY_PASSWORD",
+    )
+
+val releaseKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
+val releaseKeystorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+val releaseKeyAlias = System.getenv("ANDROID_KEY_ALIAS")
+val releaseKeyPassword = System.getenv("ANDROID_KEY_PASSWORD")
 
 android {
     namespace = "dev.herdr.android"
@@ -18,12 +32,24 @@ android {
         versionName = "0.5.3"
     }
 
+    signingConfigs {
+        create("release") {
+            if (!releaseKeystorePath.isNullOrBlank()) {
+                storeFile = file(releaseKeystorePath)
+            }
+            storePassword = releaseKeystorePassword
+            keyAlias = releaseKeyAlias
+            keyPassword = releaseKeyPassword
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
+                "proguard-rules.pro",
             )
         }
     }
@@ -36,6 +62,19 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+
+    lint {
+        abortOnError = true
+        warningsAsErrors = true
+        checkDependencies = true
+        baseline = file("lint-baseline.xml")
+        disable +=
+            setOf(
+                "GradleDependency",
+                "NewerVersionAvailable",
+                "AndroidGradlePluginVersion",
+            )
     }
 
     testOptions {
@@ -62,6 +101,34 @@ kotlin {
         jvmTarget.set(JvmTarget.JVM_17)
     }
 }
+
+val validateReleaseSigningEnv =
+    tasks.register("validateReleaseSigningEnv") {
+        group = "verification"
+        description = "Validates required release signing environment variables before release packaging."
+        doLast {
+            val missing = releaseSigningEnvVars.filter { System.getenv(it).isNullOrBlank() }
+            if (missing.isNotEmpty()) {
+                throw GradleException(
+                    "Release signing failed: missing required environment variable(s): ${missing.joinToString(", ")}. " +
+                        "Release builds never fall back to debug signing.",
+                )
+            }
+            val keystoreFile = file(System.getenv("ANDROID_KEYSTORE_PATH")!!)
+            if (!keystoreFile.isFile) {
+                throw GradleException(
+                    "Release signing failed: ANDROID_KEYSTORE_PATH does not point to a readable file: ${keystoreFile.path}",
+                )
+            }
+        }
+    }
+
+tasks
+    .matching {
+        it.name in setOf("validateSigningRelease", "packageRelease", "assembleRelease", "bundleRelease")
+    }.configureEach {
+        dependsOn(validateReleaseSigningEnv)
+    }
 
 dependencies {
     implementation(project(":hc-protocol"))

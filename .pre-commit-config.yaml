@@ -1,0 +1,24 @@
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-merge-conflict
+      - id: check-added-large-files
+
+  - repo: local
+    hooks:
+      - id: gradle-spotless-check
+        name: Gradle Spotless check (ktlint)
+        entry: ./gradlew spotlessCheck --console=plain
+        language: system
+        pass_filenames: false
+        files: \.(kt|kts)$
+      - id: gradle-detekt
+        name: Gradle Detekt static analysis
+        entry: ./gradlew detekt --console=plain
+        language: system
+        pass_filenames: false
+        files: \.kt$

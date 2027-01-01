@@ -40,6 +40,18 @@ android {
     androidResources {
         ignoreAssetsPattern = "default_planet"
     }
+
+    lint {
+        abortOnError = true
+        warningsAsErrors = true
+        baseline = file("lint-baseline.xml")
+        disable +=
+            setOf(
+                "GradleDependency",
+                "NewerVersionAvailable",
+                "AndroidGradlePluginVersion",
+            )
+    }
 }
 
 kotlin {
