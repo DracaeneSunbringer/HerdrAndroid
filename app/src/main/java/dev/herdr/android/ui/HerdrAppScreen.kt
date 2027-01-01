@@ -150,6 +150,7 @@ fun HerdrAppScreen(viewModel: HerdrMainViewModel) {
     val dispatchedReceipts by viewModel.dispatchedReceipts.collectAsState()
     val terminalPreviews by viewModel.terminalPreviews.collectAsState()
     val fleetDigests by viewModel.fleetDigests.collectAsState()
+    val composerStatesByAddress by viewModel.composerStatesByAddress.collectAsState()
     val stagedAttachmentsByAddress by viewModel.stagedAttachmentsByAddress.collectAsState()
     val queuedPromptsByAddress by viewModel.queuedPromptsByAddress.collectAsState()
     val btwHistoryByAddress by viewModel.btwHistoryByAddress.collectAsState()
@@ -251,7 +252,7 @@ fun HerdrAppScreen(viewModel: HerdrMainViewModel) {
                         onRefresh = viewModel::refreshTerminals,
                         onOpenSettings = { viewModel.selectTab(WorkspaceTab.SETTINGS) },
                         onOpenConnection = { viewModel.selectTab(WorkspaceTab.CONNECTION) },
-                        onCardClick = { viewModel.attachTerminal(it, AttachMode.TAKEOVER) },
+                        onCardClick = { viewModel.attachTerminal(it, appSettings.defaultAttachMode) },
                         onWriteNextInstruction = viewModel::openTerminalAndFocusInput,
                         onQuickDispatch = viewModel::quickDispatchToTerminal,
                         onAcknowledgeDone = viewModel::markTerminalDoneAcknowledged,
@@ -262,14 +263,16 @@ fun HerdrAppScreen(viewModel: HerdrMainViewModel) {
                         }
                     )
 
-                    WorkspaceTab.TERMINAL -> AgentWorkbenchPane(
+                    WorkspaceTab.TERMINAL -> {
+                        val activeComposerState = activeSession?.address?.let { composerStatesByAddress[it] }
+                        AgentWorkbenchPane(
                         session = activeSession,
                         summary = activeSummary,
                         allLiveTerminals = liveTerminals,
                         acknowledgedDoneTurns = acknowledgedDoneTurns,
-                        draftText = remember(activeSession?.address) {
-                            activeSession?.address?.let { viewModel.getDraftForTerminal(it) }.orEmpty()
-                        },
+                        draftText = activeComposerState?.draftText.orEmpty(),
+                        draftRevision = activeComposerState?.draftRevision ?: 0L,
+                        composerSendStatus = activeComposerState?.sendStatus ?: ComposerSendStatus.Idle,
                         dispatchedReceipt = activeSession?.address?.let { dispatchedReceipts[it] },
                         stagedAttachments = activeSession?.address?.let { stagedAttachmentsByAddress[it] }.orEmpty(),
                         queuedPrompts = activeSession?.address?.let { queuedPromptsByAddress[it] }.orEmpty(),
@@ -279,9 +282,12 @@ fun HerdrAppScreen(viewModel: HerdrMainViewModel) {
                         savedDesktopDims = savedDesktopDims,
                         mobilePtyTargetCols = mobilePtyTargetCols,
                         onNavigateBack = { viewModel.navigateBack() },
-                        onSwitchTerminal = { target -> viewModel.attachTerminal(target, AttachMode.TAKEOVER) },
+                        onSwitchTerminal = { target -> viewModel.attachTerminal(target, appSettings.defaultAttachMode) },
                         onUpdateDraft = { text ->
                             activeSession?.address?.let { addr -> viewModel.updateDraftForTerminal(addr, text) }
+                        },
+                        onClearComposerSendError = {
+                            activeSession?.address?.let { addr -> viewModel.clearComposerSendError(addr) }
                         },
                         onUploadImages = { uris -> viewModel.uploadImagesToActiveTerminal(context, uris) },
                         onRemoveAttachment = { attachmentId ->
@@ -346,7 +352,8 @@ fun HerdrAppScreen(viewModel: HerdrMainViewModel) {
                             activeSession?.address?.let { addr -> viewModel.loadTranscriptStepOutput(addr, stepIndex) }
                         },
                         onPickTerminal = { viewModel.selectTab(WorkspaceTab.AGENTS) }
-                    )
+                        )
+                    }
 
                     WorkspaceTab.CONNECTION -> Column(modifier = Modifier.fillMaxSize()) {
                         SubPageTopBar(title = "连接", onBack = { viewModel.selectTab(WorkspaceTab.AGENTS) })
@@ -657,15 +664,10 @@ private fun ConnectionAndDiagnosticsPane(
                             placeholder = ztDefaultHost,
                             modifier = Modifier.weight(2.2f)
                         )
-                        TacticalInputField(
+                        SshPortInputField(
                             label = "端口",
-                            value = profile.port.toString(),
-                            onValueChange = { p ->
-                                val portNum = p.filter { it.isDigit() }.toIntOrNull() ?: 22
-                                onUpdateProfile { it.copy(port = portNum) }
-                            },
-                            placeholder = "22",
-                            keyboardType = KeyboardType.Number,
+                            port = profile.port,
+                            onPortChange = { portNum -> onUpdateProfile { it.copy(port = portNum) } },
                             modifier = Modifier.weight(0.9f)
                         )
                     }
@@ -2161,15 +2163,10 @@ private fun DefaultSettingsPane(
                     placeholder = "herdr",
                     modifier = Modifier.weight(1.1f)
                 )
-                TacticalInputField(
+                SshPortInputField(
                     label = "端口",
-                    value = profile.port.toString(),
-                    onValueChange = { p ->
-                        val portNum = p.filter { it.isDigit() }.toIntOrNull() ?: 22
-                        onUpdateProfile { it.copy(port = portNum) }
-                    },
-                    placeholder = "22",
-                    keyboardType = KeyboardType.Number,
+                    port = profile.port,
+                    onPortChange = { portNum -> onUpdateProfile { it.copy(port = portNum) } },
                     modifier = Modifier.weight(0.7f)
                 )
                 Column(
@@ -2486,7 +2483,10 @@ private fun TacticalInputField(
     singleLine: Boolean = true,
     minLines: Int = 1,
     maxLines: Int = if (singleLine) 1 else 5,
-    keyboardType: KeyboardType = KeyboardType.Text
+    keyboardType: KeyboardType = KeyboardType.Text,
+    imeAction: ImeAction = ImeAction.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    onFocusChanged: ((Boolean) -> Unit)? = null
 ) {
     var focused by remember { mutableStateOf(false) }
 
@@ -2535,13 +2535,74 @@ private fun TacticalInputField(
                 maxLines = maxLines,
                 textStyle = HerdrType.Mono.copy(color = HerdrColors.Foreground, fontSize = 13.5.sp, lineHeight = 19.sp),
                 cursorBrush = SolidColor(HerdrColors.Accent),
-                keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+                keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction),
+                keyboardActions = keyboardActions,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .onFocusChanged { focused = it.isFocused }
+                    .onFocusChanged { focusState ->
+                        val nextFocused = focusState.isFocused
+                        if (focused != nextFocused) {
+                            focused = nextFocused
+                            onFocusChanged?.invoke(nextFocused)
+                        }
+                    }
             )
         }
     }
+}
+
+@Composable
+private fun SshPortInputField(
+    label: String,
+    port: Int,
+    onPortChange: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var draftText by remember { mutableStateOf(port.toString()) }
+    var isFocused by remember { mutableStateOf(false) }
+
+    LaunchedEffect(port, isFocused) {
+        if (!isFocused) {
+            val externalText = port.toString()
+            if (draftText != externalText) {
+                draftText = externalText
+            }
+        }
+    }
+
+    fun commitDraft() {
+        val committed = commitSshPort(draftText)
+        draftText = committed.toString()
+        if (committed != port) {
+            onPortChange(committed)
+        }
+    }
+
+    TacticalInputField(
+        label = label,
+        value = draftText,
+        onValueChange = { raw ->
+            val sanitized = sanitizeSshPortDraft(raw)
+            draftText = sanitized
+            parseValidSshPortOrNull(sanitized)?.let { validPort ->
+                if (validPort != port) {
+                    onPortChange(validPort)
+                }
+            }
+        },
+        placeholder = DEFAULT_SSH_PORT.toString(),
+        keyboardType = KeyboardType.Number,
+        imeAction = ImeAction.Done,
+        keyboardActions = KeyboardActions(onDone = { commitDraft() }),
+        onFocusChanged = { nowFocused ->
+            val lostFocus = isFocused && !nowFocused
+            isFocused = nowFocused
+            if (lostFocus) {
+                commitDraft()
+            }
+        },
+        modifier = modifier
+    )
 }
 
 @Composable
