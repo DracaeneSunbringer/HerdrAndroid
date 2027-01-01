@@ -1,6 +1,5 @@
 package dev.herdr.android.ui.workbench
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,6 +22,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -60,6 +62,9 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -72,8 +77,10 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.herdr.android.ui.components.HerdrBottomSheetOverlay
 import dev.herdr.android.ui.components.HerdrButton
 import dev.herdr.android.ui.components.HerdrButtonKind
+import dev.herdr.android.ui.components.HerdrCompactActionTarget
 import dev.herdr.android.ui.components.HerdrDivider
 import dev.herdr.android.ui.components.HerdrShapes
 import dev.herdr.android.ui.components.OneLine
@@ -130,7 +137,7 @@ fun SequenceStatusStrip(
             modifier = Modifier
                 .clip(HerdrShapes.Pill)
                 .background(HerdrColors.Surface)
-                .clickable(onClick = onCancel)
+                .clickable(role = Role.Button, onClick = onCancel)
                 .padding(horizontal = 10.dp, vertical = 5.dp)
         ) {
             Text("中止", style = HerdrType.Caption, color = HerdrColors.Foreground, fontWeight = FontWeight.Medium)
@@ -228,7 +235,7 @@ fun AgyAskCardComposable(
                         .size(28.dp)
                         .clip(CircleShape)
                         .background(HerdrColors.Raised)
-                        .clickable(enabled = !isBusy && card.questionIndex > 1) {
+                        .clickable(enabled = !isBusy && card.questionIndex > 1, role = Role.Button) {
                             onNavigate(AskNavDirection.PREV, card.questionIndex)
                         },
                     contentAlignment = Alignment.Center
@@ -245,7 +252,7 @@ fun AgyAskCardComposable(
                         .size(28.dp)
                         .clip(CircleShape)
                         .background(HerdrColors.Raised)
-                        .clickable(enabled = !isBusy && card.questionIndex < card.totalQuestions) {
+                        .clickable(enabled = !isBusy && card.questionIndex < card.totalQuestions, role = Role.Button) {
                             onNavigate(AskNavDirection.NEXT, card.questionIndex)
                         },
                     contentAlignment = Alignment.Center
@@ -263,7 +270,7 @@ fun AgyAskCardComposable(
                     .size(28.dp)
                     .clip(CircleShape)
                     .background(HerdrColors.Raised)
-                    .clickable(enabled = !isBusy) { onNavigate(AskNavDirection.CANCEL, card.questionIndex) },
+                    .clickable(enabled = !isBusy, role = Role.Button) { onNavigate(AskNavDirection.CANCEL, card.questionIndex) },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(Icons.Default.Close, "取消问答", tint = HerdrColors.Muted, modifier = Modifier.size(15.dp))
@@ -278,28 +285,42 @@ fun AgyAskCardComposable(
         )
 
         // All predefined options rendered cleanly without truncation
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(
+            modifier = if (card.isMultiSelect) Modifier else Modifier.selectableGroup(),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
             predefinedOptions.forEach { opt ->
                 val active = if (card.isMultiSelect) opt.number in localSelected else opt.isCursor || opt.isChecked
                 val bg = if (active) HerdrColors.AccentSubtle else HerdrColors.Raised
                 val borderCol = if (active) HerdrColors.Accent.copy(alpha = 0.65f) else HerdrColors.Border.copy(alpha = 0.4f)
+                val optionInteractionModifier = if (card.isMultiSelect) {
+                    Modifier.toggleable(
+                        value = active,
+                        enabled = !isBusy,
+                        role = Role.Checkbox,
+                        onValueChange = {
+                            localSelected = if (opt.number in localSelected) {
+                                localSelected - opt.number
+                            } else {
+                                localSelected + opt.number
+                            }
+                        }
+                    )
+                } else {
+                    Modifier.selectable(
+                        selected = active,
+                        enabled = !isBusy,
+                        role = Role.RadioButton,
+                        onClick = { onSubmitAnswer(card.questionIndex, setOf(opt.number), null) }
+                    )
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(HerdrShapes.Control)
                         .background(bg)
                         .border(1.dp, borderCol, HerdrShapes.Control)
-                        .clickable(enabled = !isBusy) {
-                            if (card.isMultiSelect) {
-                                localSelected = if (opt.number in localSelected) {
-                                    localSelected - opt.number
-                                } else {
-                                    localSelected + opt.number
-                                }
-                            } else {
-                                onSubmitAnswer(card.questionIndex, setOf(opt.number), null)
-                            }
-                        }
+                        .then(optionInteractionModifier)
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -387,7 +408,9 @@ fun AgyAskCardComposable(
                                 }
                             }
                         ),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .semantics { contentDescription = "输入自定义回答" }
                     )
                 }
                 if (!card.isMultiSelect) {
@@ -397,7 +420,7 @@ fun AgyAskCardComposable(
                             .size(42.dp)
                             .clip(HerdrShapes.Control)
                             .background(if (canSendWriteIn) HerdrColors.Accent else HerdrColors.Raised)
-                            .clickable(enabled = canSendWriteIn) {
+                            .clickable(enabled = canSendWriteIn, role = Role.Button) {
                                 onSubmitAnswer(card.questionIndex, emptySet(), writeInText.trim())
                             },
                         contentAlignment = Alignment.Center
@@ -606,16 +629,15 @@ fun AgyBtwCardComposable(
                     ) {
                         val canPrev = safePage > 0
                         val canNext = safePage < turns.lastIndex
-                        Box(
-                            modifier = Modifier
-                                .size(22.dp)
-                                .clip(CircleShape)
-                                .clickable(enabled = canPrev) { pageIndex = (safePage - 1).coerceAtLeast(0) },
-                            contentAlignment = Alignment.Center
+                        HerdrCompactActionTarget(
+                            contentDescription = "上一条快问",
+                            enabled = canPrev,
+                            minSize = 24.dp,
+                            onClick = { pageIndex = (safePage - 1).coerceAtLeast(0) }
                         ) {
                             Icon(
                                 Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                                contentDescription = "上一条快问",
+                                contentDescription = null,
                                 tint = if (canPrev) HerdrColors.Foreground else HerdrColors.Dim,
                                 modifier = Modifier.size(16.dp)
                             )
@@ -626,19 +648,18 @@ fun AgyBtwCardComposable(
                             color = if (!isLatestPage) HerdrColors.Accent else HerdrColors.Foreground,
                             modifier = Modifier
                                 .clip(HerdrShapes.Small)
-                                .clickable(enabled = !isLatestPage) { pageIndex = turns.lastIndex }
+                                .clickable(enabled = !isLatestPage, role = Role.Button) { pageIndex = turns.lastIndex }
                                 .padding(horizontal = 4.dp)
                         )
-                        Box(
-                            modifier = Modifier
-                                .size(22.dp)
-                                .clip(CircleShape)
-                                .clickable(enabled = canNext) { pageIndex = (safePage + 1).coerceAtMost(turns.lastIndex) },
-                            contentAlignment = Alignment.Center
+                        HerdrCompactActionTarget(
+                            contentDescription = "下一条快问",
+                            enabled = canNext,
+                            minSize = 24.dp,
+                            onClick = { pageIndex = (safePage + 1).coerceAtMost(turns.lastIndex) }
                         ) {
                             Icon(
                                 Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                contentDescription = "下一条快问",
+                                contentDescription = null,
                                 tint = if (canNext) HerdrColors.Foreground else HerdrColors.Dim,
                                 modifier = Modifier.size(16.dp)
                             )
@@ -656,7 +677,7 @@ fun AgyBtwCardComposable(
                     modifier = Modifier
                         .clip(HerdrShapes.Pill)
                         .background(if (currentTurn.isRunning && !isHistoryPreviewOnly) HerdrColors.BlockedSubtle else HerdrColors.Raised)
-                        .clickable(enabled = !isBusy, onClick = onDismiss)
+                        .clickable(enabled = !isBusy, role = Role.Button, onClick = onDismiss)
                         .padding(horizontal = 9.dp, vertical = 4.dp)
                 ) {
                     val closeLabel = when {
@@ -719,7 +740,7 @@ fun AgyBtwCardComposable(
                                 if (collapsibleSteps) {
                                     Modifier
                                         .clip(HerdrShapes.Small)
-                                        .clickable { toolsExpanded = !toolsExpanded }
+                                        .clickable(role = Role.Button) { toolsExpanded = !toolsExpanded }
                                 } else {
                                     Modifier
                                 }
@@ -818,6 +839,7 @@ fun AgyBtwCardComposable(
                         .background(HerdrColors.Raised)
                         .clickable(
                             enabled = !isBusy,
+                            role = Role.Button,
                             indication = null,
                             interactionSource = remember { MutableInteractionSource() }
                         ) {
@@ -856,6 +878,7 @@ fun AgyBtwCardComposable(
                             .fillMaxSize()
                             .focusRequester(followUpFocusRequester)
                             .onFocusChanged { onFollowUpFocusChanged(it.isFocused) }
+                            .semantics { contentDescription = "继续追问" }
                     )
                 }
                 val canSendFollowUp = !isBusy && followUpText.isNotBlank()
@@ -864,7 +887,7 @@ fun AgyBtwCardComposable(
                         .size(36.dp)
                         .clip(HerdrShapes.Small)
                         .background(if (canSendFollowUp) HerdrColors.Accent else HerdrColors.Raised)
-                        .clickable(enabled = canSendFollowUp) {
+                        .clickable(enabled = canSendFollowUp, role = Role.Button) {
                             val q = followUpText.trim()
                             followUpText = ""
                             onFollowUp(q)
@@ -1037,7 +1060,7 @@ internal fun BtwGridTableBlock(
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier
                     .clip(HerdrShapes.Small)
-                    .clickable {
+                    .clickable(role = Role.Button) {
                         onCopyText(table.rawText)
                         copiedTable = true
                     }
@@ -1208,7 +1231,7 @@ private fun BtwCodeSegmentBlock(
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier
                     .clip(HerdrShapes.Small)
-                    .clickable {
+                    .clickable(role = Role.Button) {
                         onCopyText(segment.code)
                         copiedCode = true
                     }
@@ -1356,7 +1379,7 @@ fun AgySlashModalHostCard(
                 modifier = Modifier
                     .clip(HerdrShapes.Pill)
                     .background(HerdrColors.Raised)
-                    .clickable(enabled = !isBusy, onClick = onClose)
+                    .clickable(enabled = !isBusy, role = Role.Button, onClick = onClose)
                     .padding(horizontal = 10.dp, vertical = 4.dp)
             ) {
                 Text("关闭 Esc", style = HerdrType.Caption, color = HerdrColors.Muted)
@@ -1381,7 +1404,10 @@ fun AgySlashModalHostCard(
         // Tabs bar
         if (modal.tabs.isNotEmpty() || modal.supportsTabSwitch) {
             Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .then(if (modal.tabs.isNotEmpty()) Modifier.selectableGroup() else Modifier),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -1391,7 +1417,12 @@ fun AgySlashModalHostCard(
                         modifier = Modifier
                             .clip(HerdrShapes.Pill)
                             .background(if (selected) HerdrColors.AccentSubtle else HerdrColors.Raised)
-                            .clickable(enabled = !isBusy && !selected) { onSwitchTab(idx > modal.activeTabIndex) }
+                            .selectable(
+                                selected = selected,
+                                enabled = !isBusy && !selected,
+                                role = Role.Tab,
+                                onClick = { onSwitchTab(idx > modal.activeTabIndex) }
+                            )
                             .padding(horizontal = 10.dp, vertical = 4.dp)
                     ) {
                         Text(
@@ -1472,7 +1503,9 @@ fun AgySlashModalHostCard(
                         keyboardActions = KeyboardActions(onSearch = {
                             if (filterInput.isNotBlank()) onFilter(filterInput.trim())
                         }),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .semantics { contentDescription = "输入关键字筛选列表" }
                     )
                 }
                 ModalMiniChip("筛选", !isBusy && filterInput.isNotBlank()) {
@@ -1546,7 +1579,7 @@ fun AgySlashModalHostCard(
                             .fillMaxWidth()
                             .clip(HerdrShapes.Small)
                             .background(if (isCur) HerdrColors.AccentSubtle else HerdrColors.Raised)
-                            .clickable(enabled = !isBusy) {
+                            .clickable(enabled = !isBusy, role = Role.Button) {
                                 onSelectItem(item.index, !modal.supportsLeftRightAdjust, item.title)
                             }
                             .padding(horizontal = 10.dp, vertical = 7.dp),
@@ -1632,7 +1665,7 @@ private fun ModalMiniChip(
         modifier = Modifier
             .clip(HerdrShapes.Pill)
             .background(bg)
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 5.dp)
     ) {
         Text(
@@ -1665,83 +1698,49 @@ fun AgySlashCommandCenterSheet(
     onRunCommand: (commandText: String, expectModal: AgySlashModalKind?) -> Unit
 ) {
     if (!visible) return
-    BackHandler(enabled = true, onBack = onDismiss)
 
     var selectedParamSpec by remember { mutableStateOf<AgySlashCatalog.SlashCommandSpec?>(null) }
     var argText by remember(selectedParamSpec?.cmd) { mutableStateOf("") }
     var armedClearConfirm by remember { mutableStateOf(false) }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.56f))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onDismiss
-            ),
-        contentAlignment = Alignment.BottomCenter
+    HerdrBottomSheetOverlay(
+        onDismiss = onDismiss,
+        cornerRadius = 22.dp,
+        containerColor = HerdrColors.Canvas,
+        borderWidth = 1.dp,
+        scrimAlpha = 0.56f,
+        closeButtonSize = 32.dp,
+        closeIconSize = 18.dp,
+        closeContentDescription = "关闭命令中心",
+        contentSpacing = 12.dp,
+        headerContent = {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    "/ Antigravity 斜杠命令中心",
+                    style = HerdrType.Heading,
+                    color = HerdrColors.Foreground
+                )
+                val modeTxt = agyState?.agentMode?.label ?: "未知模式"
+                val modelTxt = agyState?.activeModelSummary ?: "默认模型"
+                val effortTxt = agyState?.activeEffort?.let { " · $it" }.orEmpty()
+                OneLine("$modeTxt · $modelTxt$effortTxt", HerdrType.Caption, HerdrColors.Muted)
+            }
+        }
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
-                .background(HerdrColors.Canvas)
-                .border(
-                    width = 1.dp,
-                    color = HerdrColors.Border,
-                    shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
-                )
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {}
-                )
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .heightIn(max = 430.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Sheet header + perceived state badge
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        "/ Antigravity 斜杠命令中心",
-                        style = HerdrType.Heading,
-                        color = HerdrColors.Foreground
-                    )
-                    val modeTxt = agyState?.agentMode?.label ?: "未知模式"
-                    val modelTxt = agyState?.activeModelSummary ?: "默认模型"
-                    val effortTxt = agyState?.activeEffort?.let { " · $it" }.orEmpty()
-                    OneLine("$modeTxt · $modelTxt$effortTxt", HerdrType.Caption, HerdrColors.Muted)
-                }
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(HerdrColors.Raised)
-                        .clickable(onClick = onDismiss),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Default.Close, "关闭命令中心", tint = HerdrColors.Muted, modifier = Modifier.size(18.dp))
-                }
-            }
-
-            HerdrDivider()
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 430.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
                 // 1. Execution Mode Switcher (Shift+Tab closed-loop)
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("执行模式（Shift+Tab 闭环切换）", style = HerdrType.Caption, color = HerdrColors.Muted, fontWeight = FontWeight.SemiBold)
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .selectableGroup(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         AgyAgentMode.entries.forEach { mode ->
@@ -1757,10 +1756,15 @@ fun AgySlashCommandCenterSheet(
                                         if (isActive) HerdrColors.Accent else HerdrColors.Border.copy(alpha = 0.45f),
                                         HerdrShapes.Control
                                     )
-                                    .clickable(enabled = !isBusy) {
-                                        onCycleModeTo(mode)
-                                        onDismiss()
-                                    },
+                                    .selectable(
+                                        selected = isActive,
+                                        enabled = !isBusy,
+                                        role = Role.Tab,
+                                        onClick = {
+                                            onCycleModeTo(mode)
+                                            onDismiss()
+                                        }
+                                    ),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
@@ -1824,7 +1828,7 @@ fun AgySlashCommandCenterSheet(
                                             else -> HerdrColors.Surface
                                         }
                                     )
-                                    .clickable(enabled = !isBusy) {
+                                    .clickable(enabled = !isBusy, role = Role.Button) {
                                         if (isClear) {
                                             if (!armedClearConfirm) {
                                                 armedClearConfirm = true
@@ -1902,7 +1906,11 @@ fun AgySlashCommandCenterSheet(
                                             singleLine = true,
                                             textStyle = HerdrType.Body.copy(color = HerdrColors.Foreground),
                                             cursorBrush = SolidColor(HerdrColors.Accent),
-                                            modifier = Modifier.fillMaxWidth()
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .semantics {
+                                                    contentDescription = activeSpec.argPlaceholder.ifEmpty { "输入命令参数" }
+                                                }
                                         )
                                     }
                                     val canRunParam = !isBusy && (!activeSpec.cmd.equals("/btw", true) || argText.isNotBlank())
@@ -1942,7 +1950,7 @@ fun AgySlashCommandCenterSheet(
                                     .clip(HerdrShapes.Control)
                                     .background(HerdrColors.Surface)
                                     .border(1.dp, HerdrColors.Border.copy(alpha = 0.35f), HerdrShapes.Control)
-                                    .clickable(enabled = !isBusy) {
+                                    .clickable(enabled = !isBusy, role = Role.Button) {
                                         onRunCommand(spec.cmd, spec.modalKind)
                                         onDismiss()
                                     }
@@ -1961,6 +1969,5 @@ fun AgySlashCommandCenterSheet(
                     }
                 }
             }
-        }
     }
 }

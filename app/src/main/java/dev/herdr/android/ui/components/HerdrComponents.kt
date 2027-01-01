@@ -5,36 +5,59 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -146,7 +169,7 @@ fun HerdrButton(
             .heightIn(min = if (compact) 34.dp else 40.dp)
             .clip(HerdrShapes.Control)
             .background(if (enabled) bg else HerdrColors.Raised)
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = if (compact) 12.dp else 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
@@ -169,7 +192,7 @@ fun HerdrButton(
 @Composable
 fun HerdrIconButton(
     icon: ImageVector,
-    contentDescription: String?,
+    contentDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     tint: Color = HerdrColors.Muted,
@@ -177,16 +200,115 @@ fun HerdrIconButton(
     size: Dp = 40.dp,
     iconSize: Dp = 20.dp
 ) {
+    val safeSize = size.coerceAtLeast(24.dp)
     Box(
         modifier = modifier
-            .size(size)
+            .size(safeSize)
             .clip(CircleShape)
             .background(background)
-            .clickable(onClick = onClick),
+            .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(iconSize))
     }
+}
+
+/**
+ * Accessible compact button wrapper that guarantees at least a 24x24 dp touch target
+ * (or 48x48 dp when [expandTouchTarget] is enabled), explicit [Role.Button], and a non-null
+ * [contentDescription] for TalkBack and Switch Access.
+ */
+@Composable
+fun HerdrCompactActionTarget(
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    expandTouchTarget: Boolean = false,
+    minSize: Dp = if (expandTouchTarget) 48.dp else 24.dp,
+    shape: Shape = CircleShape,
+    background: Color = Color.Transparent,
+    stateDescriptionText: String? = null,
+    clearChildSemantics: Boolean = false,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val effectiveMinSize = minSize.coerceAtLeast(24.dp)
+    val semanticsModifier = if (clearChildSemantics) {
+        Modifier.clearAndSetSemantics {
+            this.contentDescription = contentDescription
+            this.role = Role.Button
+            if (stateDescriptionText != null) {
+                this.stateDescription = stateDescriptionText
+            }
+        }
+    } else {
+        Modifier.semantics(mergeDescendants = true) {
+            this.contentDescription = contentDescription
+            this.role = Role.Button
+            if (stateDescriptionText != null) {
+                this.stateDescription = stateDescriptionText
+            }
+        }
+    }
+    Box(
+        modifier = modifier
+            .defaultMinSize(minWidth = effectiveMinSize, minHeight = effectiveMinSize)
+            .clip(shape)
+            .background(background)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .then(semanticsModifier),
+        contentAlignment = Alignment.Center,
+        content = content
+    )
+}
+
+/**
+ * Accessible compact interactive chip supporting tap and optional long-press actions,
+ * enforcing at least a 24.dp height (or 48.dp when [expandTouchTarget] is enabled).
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun HerdrCompactChip(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
+    contentDescription: String? = null,
+    enabled: Boolean = true,
+    expandTouchTarget: Boolean = false,
+    minHeight: Dp = if (expandTouchTarget) 48.dp else 24.dp,
+    shape: Shape = RoundedCornerShape(6.dp),
+    background: Color = HerdrColors.Raised,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 7.dp),
+    horizontalArrangement: Arrangement.Horizontal = Arrangement.spacedBy(4.dp),
+    content: @Composable RowScope.() -> Unit
+) {
+    val effectiveMinHeight = minHeight.coerceAtLeast(24.dp)
+    val semModifier = if (contentDescription != null) {
+        Modifier.semantics(mergeDescendants = true) {
+            this.contentDescription = contentDescription
+        }
+    } else {
+        Modifier.semantics(mergeDescendants = true) {}
+    }
+    Row(
+        modifier = modifier
+            .heightIn(min = effectiveMinHeight)
+            .clip(shape)
+            .background(background)
+            .then(semModifier)
+            .combinedClickable(
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick,
+                onLongClick = onLongClick,
+                onLongClickLabel = onLongClickLabel
+            )
+            .padding(contentPadding),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = horizontalArrangement,
+        content = content
+    )
 }
 
 /** Elevated container with a hairline border across both light and dark themes. */
@@ -207,7 +329,7 @@ fun HerdrCard(
                 color = HerdrColors.Border.copy(alpha = if (HerdrColors.IsLight) 0.9f else 0.7f),
                 shape = HerdrShapes.Card
             )
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
             .padding(contentPadding),
         content = content
     )
@@ -217,7 +339,10 @@ fun HerdrCard(
 @Composable
 fun SectionEyebrow(text: String, count: Int? = null, color: Color = HerdrColors.Muted, modifier: Modifier = Modifier) {
     Row(
-        modifier = modifier.fillMaxWidth().padding(start = 4.dp, top = 10.dp, bottom = 2.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) { heading() }
+            .padding(start = 4.dp, top = 10.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(text = text, style = HerdrType.Caption, color = color, fontWeight = FontWeight.SemiBold, letterSpacing = 0.3.sp)
@@ -236,7 +361,7 @@ fun HerdrFilterTab(label: String, count: Int?, selected: Boolean, onClick: () ->
             .height(34.dp)
             .clip(HerdrShapes.Pill)
             .background(if (selected) HerdrColors.Raised else Color.Transparent)
-            .clickable(onClick = onClick)
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -267,6 +392,7 @@ fun HerdrSegmented(options: List<String>, selectedIndex: Int, onSelect: (Int) ->
             .clip(HerdrShapes.Small)
             .background(HerdrColors.Raised)
             .border(0.6.dp, HerdrColors.Border, HerdrShapes.Small)
+            .selectableGroup()
             .padding(2.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp)
     ) {
@@ -285,7 +411,7 @@ fun HerdrSegmented(options: List<String>, selectedIndex: Int, onSelect: (Int) ->
                             Modifier
                         }
                     )
-                    .clickable { onSelect(idx) }
+                    .selectable(selected = selected, role = Role.Tab, onClick = { onSelect(idx) })
                     .padding(horizontal = 10.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -331,10 +457,10 @@ fun HerdrDivider(modifier: Modifier = Modifier, startIndent: Dp = 0.dp) {
 
 /** On/off switch in theme colors. */
 @Composable
-fun HerdrToggle(checked: Boolean, onClick: () -> Unit) {
+fun HerdrToggle(checked: Boolean, onClick: (() -> Unit)?) {
     Switch(
         checked = checked,
-        onCheckedChange = { onClick() },
+        onCheckedChange = if (onClick != null) { { onClick() } } else null,
         colors = SwitchDefaults.colors(
             checkedThumbColor = HerdrColors.OnAccent,
             checkedTrackColor = HerdrColors.Accent,
@@ -344,6 +470,116 @@ fun HerdrToggle(checked: Boolean, onClick: () -> Unit) {
             uncheckedBorderColor = HerdrColors.InputBorder
         )
     )
+}
+
+/**
+ * Accessible toggle row merging title, optional subtitle, and [HerdrToggle] into a single
+ * [Role.Switch] semantic node. Optional [auxAction] renders outside the merged switch node so
+ * secondary actions (such as battery-whitelist) remain independently focusable.
+ */
+@Composable
+fun HerdrToggleRow(
+    title: String,
+    subtitle: String? = null,
+    checked: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+    auxAction: (@Composable () -> Unit)? = null
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .clip(HerdrShapes.Control)
+                .toggleable(
+                    value = checked,
+                    role = Role.Switch,
+                    onValueChange = { onToggle() }
+                ),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                Text(
+                    text = title,
+                    color = HerdrColors.Foreground,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        color = HerdrColors.Muted,
+                        fontSize = 11.sp
+                    )
+                }
+            }
+            if (auxAction == null) {
+                HerdrToggle(checked = checked, onClick = null)
+            }
+        }
+        if (auxAction != null) {
+            auxAction()
+            Box(
+                modifier = Modifier
+                    .clip(HerdrShapes.Pill)
+                    .toggleable(
+                        value = checked,
+                        role = Role.Switch,
+                        onValueChange = { onToggle() }
+                    )
+                    .semantics {
+                        contentDescription = title
+                    }
+            ) {
+                HerdrToggle(checked = checked, onClick = null)
+            }
+        }
+    }
+}
+
+/**
+ * Shared accessible modal bottom sheet wrapper built on Material 3 [ModalBottomSheet]
+ * with [skipPartiallyExpanded = true] for reliable TalkBack focus trapping, Escape/Back dismissal,
+ * and nested LazyColumn scroll handoff.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HerdrModalBottomSheet(
+    onDismiss: () -> Unit,
+    containerColor: Color = HerdrColors.Surface,
+    shape: Shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+    borderWidth: Dp = 0.75.dp,
+    scrimColor: Color = Color.Black.copy(alpha = if (HerdrColors.IsLight) 0.36f else 0.56f),
+    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+    verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(10.dp),
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = shape,
+        containerColor = containerColor,
+        contentColor = HerdrColors.Foreground,
+        scrimColor = scrimColor,
+        dragHandle = null
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(borderWidth, HerdrColors.Border, shape)
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(contentPadding),
+            verticalArrangement = verticalArrangement,
+            content = content
+        )
+    }
 }
 
 /** Single-line text with ellipsis, the default for metadata rows. */
@@ -369,4 +605,130 @@ fun HRow(modifier: Modifier = Modifier, gap: Dp = 8.dp, content: @Composable Row
         verticalAlignment = Alignment.CenterVertically,
         content = content
     )
+}
+
+enum class AlertCalloutTone {
+    BLOCKED,
+    WORKING,
+    DONE,
+    ACCENT
+}
+
+data class AlertCalloutSpec(
+    val tone: AlertCalloutTone,
+    val icon: ImageVector?,
+    val label: String?
+)
+
+fun resolveAlertCalloutSpec(alertKind: String?): AlertCalloutSpec =
+    when (alertKind?.trim()?.uppercase()) {
+        "CAUTION" -> AlertCalloutSpec(AlertCalloutTone.BLOCKED, HerdrIcons.AlertTriangle, "注意")
+        "WARNING" -> AlertCalloutSpec(AlertCalloutTone.WORKING, HerdrIcons.AlertTriangle, "警告")
+        "TIP" -> AlertCalloutSpec(AlertCalloutTone.DONE, HerdrIcons.Sparkle, "提示")
+        "IMPORTANT" -> AlertCalloutSpec(AlertCalloutTone.ACCENT, HerdrIcons.InfoCircle, "重要")
+        "NOTE" -> AlertCalloutSpec(AlertCalloutTone.ACCENT, HerdrIcons.InfoCircle, "说明")
+        else -> AlertCalloutSpec(AlertCalloutTone.ACCENT, null, null)
+    }
+
+@Composable
+fun HerdrAlertCalloutCard(
+    alertKind: String?,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val spec = resolveAlertCalloutSpec(alertKind)
+    val barColor = when (spec.tone) {
+        AlertCalloutTone.BLOCKED -> HerdrColors.Blocked
+        AlertCalloutTone.WORKING -> HerdrColors.Working
+        AlertCalloutTone.DONE -> HerdrColors.Done
+        AlertCalloutTone.ACCENT -> HerdrColors.Accent
+    }
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(HerdrShapes.Small)
+            .background(HerdrColors.Surface)
+            .border(0.6.dp, HerdrColors.Border, HerdrShapes.Small)
+            .drawBehind {
+                drawRect(color = barColor, size = Size(2.5.dp.toPx(), size.height))
+            }
+            .padding(start = 13.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        if (spec.icon != null && spec.label != null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Icon(
+                    imageVector = spec.icon,
+                    contentDescription = null,
+                    tint = barColor,
+                    modifier = Modifier.size(13.dp)
+                )
+                Text(
+                    text = spec.label,
+                    style = HerdrType.Caption,
+                    color = barColor,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+        content()
+    }
+}
+
+@Composable
+fun HerdrBottomSheetOverlay(
+    onDismiss: () -> Unit,
+    cornerRadius: Dp = 20.dp,
+    containerColor: Color = HerdrColors.Surface,
+    borderWidth: Dp = 0.75.dp,
+    scrimAlpha: Float = if (HerdrColors.IsLight) 0.36f else 0.56f,
+    closeButtonSize: Dp = 30.dp,
+    closeIconSize: Dp = 16.dp,
+    closeContentDescription: String = "关闭",
+    contentSpacing: Dp = 10.dp,
+    headerSpacing: Dp = 0.dp,
+    headerContent: @Composable RowScope.() -> Unit,
+    headerTrailing: (@Composable RowScope.() -> Unit)? = null,
+    aboveDividerContent: (@Composable ColumnScope.() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val sheetShape = RoundedCornerShape(topStart = cornerRadius, topEnd = cornerRadius)
+    HerdrModalBottomSheet(
+        onDismiss = onDismiss,
+        containerColor = containerColor,
+        shape = sheetShape,
+        borderWidth = borderWidth,
+        scrimColor = Color.Black.copy(alpha = scrimAlpha),
+        verticalArrangement = Arrangement.spacedBy(contentSpacing)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(headerSpacing)
+        ) {
+            headerContent()
+            headerTrailing?.invoke(this)
+            Box(
+                modifier = Modifier
+                    .size(closeButtonSize)
+                    .clip(CircleShape)
+                    .background(HerdrColors.Raised)
+                    .clickable(role = Role.Button, onClick = onDismiss),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = closeContentDescription,
+                    tint = HerdrColors.Muted,
+                    modifier = Modifier.size(closeIconSize)
+                )
+            }
+        }
+        aboveDividerContent?.invoke(this)
+        HerdrDivider()
+        content()
+    }
 }

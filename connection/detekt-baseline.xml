@@ -32,18 +32,23 @@
     <ID>CyclomaticComplexMethod:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar$private fun projectToolCall( name: String, args: JSONObject?, callId: String?, resultStep: Int? ): TranscriptToolCallSummary</ID>
     <ID>CyclomaticComplexMethod:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar$private fun readCodexSessionMeta(rf: SshSftpFile, fallbackFileName: String): Pair&lt;String, String&gt;?</ID>
     <ID>CyclomaticComplexMethod:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar$private fun scoreCandidateFromTail( sftp: SshSftpChannel, path: String, hints: TranscriptLocateHints, matchedPromptIndices: MutableSet&lt;Int&gt;, fallbackFullPath: String? = null ): Int</ID>
+    <ID>CyclomaticComplexMethod:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar$private inline fun scanJsonlBackward( file: SshSftpFile, maxScanBytes: Long = Long.MAX_VALUE, chunkWin: Long = 524_288L, onChunkStart: () -&gt; Unit = {}, onLine: (String) -&gt; Boolean, onChunkEnd: () -&gt; Boolean = { true } )</ID>
     <ID>CyclomaticComplexMethod:RemoteTranscriptSidecarTest.kt$RemoteTranscriptSidecarTest$@Test fun localSftpSidecarLocatesAndStreamsAllThreeAgentsWithHydrationAndBackfill()</ID>
+    <ID>CyclomaticComplexMethod:RemoteTranscriptSidecarTest.kt$RemoteTranscriptSidecarTest$@Test fun posixExecLocateMatchesSftpParityAcrossAllThreeAgentsInSingleRoundTrip()</ID>
     <ID>CyclomaticComplexMethod:SshHcConnectionController.kt$ConnectionDiagnostics$fun describe(error: Throwable, stage: ConnectionStage, stderr: String): ConnectionProblem</ID>
     <ID>CyclomaticComplexMethod:SshHcConnectionController.kt$SshHcConnectionController$override suspend fun connect(profile: ConnectionProfile): Result&lt;Unit&gt;</ID>
     <ID>EmptyElseBlock:ConnectionProtocolExec.kt$ConnectionProtocolExec$if (b &lt; 0) return@thread</ID>
     <ID>EmptyElseBlock:ConnectionProtocolExec.kt$ConnectionProtocolExec$if (b == 10) break</ID>
     <ID>EmptyFunctionBlock:SshjTransportInjectionTest.kt$SshjTransportInjectionTest.RecordingSocket${}</ID>
+    <ID>ImplicitDefaultLocale:RemoteTranscriptSidecarTest.kt$RemoteTranscriptSidecarTest$String.format("%02d", (i % 20) + 1)</ID>
+    <ID>ImplicitDefaultLocale:RemoteTranscriptSidecarTest.kt$RemoteTranscriptSidecarTest$String.format("11111111-2222-3333-4444-%012d", i)</ID>
     <ID>InstanceOfCheckForException:ZeroTierPeerWarmup.kt$ZeroTierPeerWarmup$error !is NoRouteToHostException</ID>
     <ID>InstanceOfCheckForException:ZeroTierPeerWarmup.kt$ZeroTierPeerWarmup$error !is SocketTimeoutException</ID>
+    <ID>LargeClass:RemoteTranscriptDiscoveryExec.kt$RemoteTranscriptDiscoveryExec</ID>
     <ID>LargeClass:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar : Closeable</ID>
+    <ID>LargeClass:RemoteTranscriptSidecarTest.kt$RemoteTranscriptSidecarTest</ID>
     <ID>LongMethod:HerdrConnectionContract.kt$PreviewDemoConnectionController.Companion$fun sampleLiveTopology(): List&lt;TerminalSummary&gt;</ID>
     <ID>LongMethod:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar$private fun buildEditDiff(targetText: String, replText: String, maxChars: Int, maxLines: Int): String?</ID>
-    <ID>LongMethod:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar$private fun handleStep( sftp: SshSftpChannel, agentKind: TranscriptAgentKind, path: String, stepIndex: Int ): String</ID>
     <ID>LongMethod:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar$private fun handleTail( sftp: SshSftpChannel, agentKind: TranscriptAgentKind, path: String, offset: Long, windowBytes: Long, minInitialTurns: Int = MIN_INITIAL_USER_TURNS ): TranscriptChunkResult</ID>
     <ID>LongMethod:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar$private fun hydrateTruncatedAgySteps( sftp: SshSftpChannel, sourcePath: String, outEvents: MutableList&lt;TranscriptRawEvent?&gt;, eventIdxByStep: Map&lt;Int, Int&gt;, offsetByStep: Map&lt;Int, Long&gt; )</ID>
     <ID>LongMethod:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar$private fun locateAgy( sftp: SshSftpChannel, home: String, rawCwd: String, normCwd: String, hints: TranscriptLocateHints ): TranscriptLocation?</ID>
@@ -57,8 +62,10 @@
     <ID>LongMethod:RemoteTranscriptSidecarTest.kt$RemoteTranscriptSidecarTest$@Test fun localSftpSidecarLocatesAndStreamsAllThreeAgentsWithHydrationAndBackfill()</ID>
     <ID>LongMethod:RemoteTranscriptSidecarTest.kt$RemoteTranscriptSidecarTest$@Test fun locateCodexFindsResumedOlderMonthRolloutAndDisambiguatesByThreadTitle()</ID>
     <ID>LongMethod:RemoteTranscriptSidecarTest.kt$RemoteTranscriptSidecarTest$@Test fun locateDisambiguatesConcurrentSameCwdSessionsAndIgnoresZombieWal()</ID>
+    <ID>LongMethod:RemoteTranscriptSidecarTest.kt$RemoteTranscriptSidecarTest$@Test fun posixExecLocateMatchesSftpParityAcrossAllThreeAgentsInSingleRoundTrip()</ID>
     <ID>LongMethod:SshHcConnectionController.kt$SshHcConnectionController$override suspend fun connect(profile: ConnectionProfile): Result&lt;Unit&gt;</ID>
     <ID>LongMethod:SshjHcConnector.kt$SshjHcConnector.&lt;no name provided&gt;$override suspend fun openSftp(): SshSftpChannel</ID>
+    <ID>LongParameterList:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar$( file: SshSftpFile, maxScanBytes: Long = Long.MAX_VALUE, chunkWin: Long = 524_288L, onChunkStart: () -&gt; Unit = {}, onLine: (String) -&gt; Boolean, onChunkEnd: () -&gt; Boolean = { true } )</ID>
     <ID>LongParameterList:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar$( sftp: SshSftpChannel, agentKind: TranscriptAgentKind, path: String, offset: Long, windowBytes: Long, minInitialTurns: Int = MIN_INITIAL_USER_TURNS )</ID>
     <ID>LongParameterList:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar$( sftp: SshSftpChannel, agentKind: TranscriptAgentKind, sourcePath: String, buf: ByteArray, length: Int, baseOffset: Long )</ID>
     <ID>LongParameterList:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar$( sftp: SshSftpChannel, agyRoot: String, uuids: List&lt;String&gt;, rawCwd: String, normCwd: String, maxMatches: Int = 8 )</ID>
@@ -72,6 +79,7 @@
     <ID>MagicNumber:HerdrConnectionContract.kt$PreviewDemoConnectionController$180</ID>
     <ID>MagicNumber:HerdrConnectionContract.kt$PreviewTerminalSession$10</ID>
     <ID>MagicNumber:HerdrConnectionContract.kt$PreviewTerminalSession$14</ID>
+    <ID>MagicNumber:RemoteTranscriptDiscoveryExec.kt$RemoteTranscriptDiscoveryExec$3</ID>
     <ID>MagicNumber:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar$10</ID>
     <ID>MagicNumber:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar$12</ID>
     <ID>MagicNumber:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar$13</ID>
@@ -104,6 +112,7 @@
     <ID>MagicNumber:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar$380</ID>
     <ID>MagicNumber:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar$4</ID>
     <ID>MagicNumber:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar$40</ID>
+    <ID>MagicNumber:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar$4096</ID>
     <ID>MagicNumber:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar$48</ID>
     <ID>MagicNumber:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar$480</ID>
     <ID>MagicNumber:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar$4_096L</ID>
@@ -163,6 +172,9 @@
     <ID>MaxLineLength:RemoteTranscriptSidecarTest.kt$RemoteTranscriptSidecarTest$"""{"display":"为什么苹果手机上使用 Clash Mi","timestamp":1000,"workspace":"D:\\luoyu\\Documents\\Code\\DaliySolve","conversationId":"$liveUuidA"}"""</ID>
     <ID>MaxLineLength:RemoteTranscriptSidecarTest.kt$RemoteTranscriptSidecarTest$"""{"display":"每次压缩都会重新阅读handoff","timestamp":2000,"workspace":"D:\\luoyu\\Documents\\Code\\DaliySolve","conversationId":"$liveUuidB"}"""</ID>
     <ID>MaxLineLength:RemoteTranscriptSidecarTest.kt$RemoteTranscriptSidecarTest$"""{"display":"隐私信息和key","timestamp":3000,"workspace":"D:\\luoyu\\Documents\\Code\\DaliySolve","conversationId":"$zombieUuid"}"""</ID>
+    <ID>MaxLineLength:RemoteTranscriptSidecarTest.kt$RemoteTranscriptSidecarTest$"""{"id":"$codexTargetId","thread_name":"流控 credit 批处理与 JNI 优化","updated_at":"2026-10-26T04:55:36.160Z"}"""</ID>
+    <ID>MaxLineLength:RemoteTranscriptSidecarTest.kt$RemoteTranscriptSidecarTest$"""{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","content":"&lt;USER_REQUEST&gt;\n$prompt\n&lt;/USER_REQUEST&gt;"}""" + "\n"</ID>
+    <ID>MaxLineLength:RemoteTranscriptSidecarTest.kt$RemoteTranscriptSidecarTest$"""{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","content":"&lt;USER_REQUEST&gt;\nhello\n&lt;/USER_REQUEST&gt;"}""" + "\n"</ID>
     <ID>MaxLineLength:RemoteTranscriptSidecarTest.kt$RemoteTranscriptSidecarTest$"""{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","content":"&lt;USER_REQUEST&gt;\n为什么苹果手机上使用 Clash Mi\n&lt;/USER_REQUEST&gt;"}""" + "\n"</ID>
     <ID>MaxLineLength:RemoteTranscriptSidecarTest.kt$RemoteTranscriptSidecarTest$"""{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","content":"&lt;USER_REQUEST&gt;\n停掉一切实例\n&lt;/USER_REQUEST&gt;"}""" + "\n"</ID>
     <ID>MaxLineLength:RemoteTranscriptSidecarTest.kt$RemoteTranscriptSidecarTest$"""{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","content":"&lt;USER_REQUEST&gt;\n每次压缩都会重新阅读handoff\n&lt;/USER_REQUEST&gt;"}""" + "\n"</ID>
@@ -180,7 +192,9 @@
     <ID>MaxLineLength:RemoteTranscriptSidecarTest.kt$RemoteTranscriptSidecarTest$"""{"timestamp":"2026-11-23T02:00:07Z","type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"已完成修复，请查看。"}]}}"""</ID>
     <ID>MaxLineLength:RemoteTranscriptSidecarTest.kt$RemoteTranscriptSidecarTest$"""{"type":"assistant","timestamp":"2026-11-23T03:00:05Z","message":{"model":"claude-sonnet-4-5","usage":{"input_tokens":900,"cache_read_input_tokens":400,"output_tokens":120},"content":[{"type":"thinking","thinking":"Checking gradle"},{"type":"tool_use","id":"toolu_1","name":"Bash","input":{"command":"./gradlew test","description":"Run tests"}},{"type":"text","text":"测试全部通过。"}]}}"""</ID>
     <ID>MaxLineLength:RemoteTranscriptSidecarTest.kt$RemoteTranscriptSidecarTest$"""{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"你先清了，这样搞我下次连不连得上都不一定"}]}}"""</ID>
+    <ID>MaxLineLength:RemoteTranscriptSidecarTest.kt$RemoteTranscriptSidecarTest$"""{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"修复流控 credit 批处理"}]}}"""</ID>
     <ID>MaxLineLength:RemoteTranscriptSidecarTest.kt$RemoteTranscriptSidecarTest$"""{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"继续同步上游 Actions"}]}}"""</ID>
+    <ID>MaxLineLength:RemoteTranscriptSidecarTest.kt$RemoteTranscriptSidecarTest$"""{"type":"session_meta","payload":{"id":"$codexTargetId","cwd":"$workspace","base_instructions":{"text":"$pad"}}}""" + "\n"</ID>
     <ID>MaxLineLength:RemoteTranscriptSidecarTest.kt$RemoteTranscriptSidecarTest$"""{"type":"session_meta","payload":{"id":"$targetIdA","cwd":"D:\\luoyu\\Documents\\Code\\DaliySolve","base_instructions":{"text":"$paddingA"}}}""" + "\n"</ID>
     <ID>MaxLineLength:RemoteTranscriptSidecarTest.kt$RemoteTranscriptSidecarTest$"""{"type":"session_meta","payload":{"id":"$targetIdB","base_instructions":{"text":"$paddingB"},"cwd":"D:\\luoyu\\Documents\\Code\\DaliySolve"}}""" + "\n"</ID>
     <ID>MaxLineLength:RemoteTranscriptSidecarTest.kt$RemoteTranscriptSidecarTest$"""{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","is_error":true,"content":"fail"}]}}"""</ID>
@@ -188,9 +202,11 @@
     <ID>MaxLineLength:RemoteTranscriptSidecarTest.kt$RemoteTranscriptSidecarTest$"""{"type":"user","timestamp":"2026-11-23T04:00:00Z","message":{"role":"user","content":"matched by pid"}}""" + "\n"</ID>
     <ID>MaxLineLength:RemoteTranscriptSidecarTest.kt$RemoteTranscriptSidecarTest$File(claudePidDir, "4242.json").writeText("""{"pid":4242,"sessionId":"pid-sess-42"}""", StandardCharsets.UTF_8)</ID>
     <ID>MaxLineLength:RemoteTranscriptSidecarTest.kt$RemoteTranscriptSidecarTest$agyLog.appendText("""EL","type":"PLANNER_RESPONSE","status":"DONE","content":"收尾完成"}""" + "\n", StandardCharsets.UTF_8)</ID>
+    <ID>MaxLineLength:RemoteTranscriptSidecarTest.kt$RemoteTranscriptSidecarTest$assertTrue("Expected SFTP Codex walk over 210 files to require &gt;= 40 round trips, got $codexSftpTrips", codexSftpTrips &gt;= 40)</ID>
     <ID>MaxLineLength:RemoteTranscriptSidecarTest.kt$RemoteTranscriptSidecarTest$assertTrue("Phase 1 fast first paint should return single window (&lt; 24 turns), got $fastTurns", fastTurns in 1 until 24)</ID>
     <ID>MaxLineLength:RemoteTranscriptSidecarTest.kt$RemoteTranscriptSidecarTest$assertTrue(codexChunk.events.any { it is TranscriptRawEvent.TokenUpdate &amp;&amp; it.model == "gpt-5.2-codex" &amp;&amp; it.effort == "high" })</ID>
     <ID>MaxLineLength:RemoteTranscriptSidecarTest.kt$RemoteTranscriptSidecarTest$assertTrue(codexChunk.events.any { it is TranscriptRawEvent.ToolStatusUpdate &amp;&amp; it.callId == "call_1" &amp;&amp; it.hasError })</ID>
+    <ID>MaxLineLength:RemoteTranscriptSidecarTest.kt$RemoteTranscriptSidecarTest$claudeFile.writeText("""{"type":"user","message":{"role":"user","content":"hi"}}""" + "\n", StandardCharsets.UTF_8)</ID>
     <ID>MaxLineLength:RemoteTranscriptSidecarTest.kt$RemoteTranscriptSidecarTest$fastSb.append("""{"step_index":${k * 2},"source":"USER_EXPLICIT","type":"USER_INPUT","content":"&lt;USER_REQUEST&gt;\n第${k}轮消息 $widePad\n&lt;/USER_REQUEST&gt;"}""").append('\n')</ID>
     <ID>MaxLineLength:RemoteTranscriptSidecarTest.kt$RemoteTranscriptSidecarTest$sb.append("""{"step_index":${k * 2},"source":"USER_EXPLICIT","type":"USER_INPUT","content":"&lt;USER_REQUEST&gt;\n第${k}轮消息 $pad\n&lt;/USER_REQUEST&gt;"}""").append('\n')</ID>
     <ID>MaxLineLength:RemoteTranscriptSidecarTest.kt$RemoteTranscriptSidecarTest$val bigFastBackfilled = sidecar.readTail(TranscriptAgentKind.ANTIGRAVITY, fastSftpPath, 0L, windowBytes = 65_536L)</ID>
@@ -211,6 +227,7 @@
     <ID>MaxLineLength:RemoteTranscriptSidecarTest.kt$RemoteTranscriptSidecarTest$val pageEarlier = sidecar.readHead(TranscriptAgentKind.ANTIGRAVITY, bigSftpPath, bigTail.startOffset, windowBytes = 65_536L)</ID>
     <ID>MaxLineLength:RemoteTranscriptSidecarTest.kt$RemoteTranscriptSidecarTest$val pidSessionFile = File(home, ".claude/projects/D--OtherProj/pid-sess-42.jsonl").apply { parentFile.mkdirs() }</ID>
     <ID>MaxLineLength:RemoteTranscriptSidecarTest.kt$RemoteTranscriptSidecarTest$val tailComplete = sidecar.readTail(TranscriptAgentKind.ANTIGRAVITY, locatedAgy.path, tailPartial.nextOffset)</ID>
+    <ID>MaxLineLength:RemoteTranscriptSidecarTest.kt$RemoteTranscriptSidecarTest$writeText("""{"type":"user","message":{"role":"user","content":"排查 Compose 全屏重组掉帧问题"}}""" + "\n", StandardCharsets.UTF_8)</ID>
     <ID>MaxLineLength:SshHcConnectionController.kt$ConnectionDiagnostics$"SSH 账户必须与桌面 HC 一致。先在普通权限桌面打开 Herdr；避免一个以管理员权限运行、另一个以普通权限运行。"</ID>
     <ID>MaxLineLength:SshHcConnectionController.kt$ConnectionDiagnostics$"先在 Windows 核对 ssh-keygen -lf C:\\ProgramData\\ssh\\ssh_host_ed25519_key.pub 的指纹，再将服务端指纹填入连接配置；不要填手机用户密钥的指纹。"</ID>
     <ID>MaxLineLength:SshHcConnectionController.kt$ConnectionDiagnostics$error is ConnectException -&gt; problem("port_unreachable", "SSH 端口无法连接。", "确认手机和 Windows 在同一个 ZeroTier 网络，Windows 已安装并启动 sshd，防火墙允许该网络访问指定端口。")</ID>
@@ -252,13 +269,13 @@
     <ID>MaxLineLength:ZeroTierPeerWarmupTest.kt$ZeroTierPeerWarmupTest.Factory$override fun createSocket(host: InetAddress, port: Int): Socket</ID>
     <ID>MaxLineLength:ZeroTierPeerWarmupTest.kt$ZeroTierPeerWarmupTest.Factory$override fun createSocket(host: InetAddress, port: Int, localHost: InetAddress, localPort: Int): Socket</ID>
     <ID>MaxLineLength:ZeroTierPeerWarmupTest.kt$ZeroTierPeerWarmupTest.Factory$override fun createSocket(host: String, port: Int, localHost: InetAddress, localPort: Int): Socket</ID>
+    <ID>MayBeConst:RemoteTranscriptDiscoveryExec.kt$RemoteTranscriptDiscoveryExec$private val POSIX_BOOTSTRAP = """import sys,base64,json;s=base64.b64decode(sys.stdin.readline().strip()).decode("utf-8");""" + """r=json.loads(sys.stdin.read());exec(compile(s,"&lt;herdr-locate&gt;","exec"),{"REQ":r})"""</ID>
     <ID>NestedBlockDepth:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar$private fun buildEditDiff(targetText: String, replText: String, maxChars: Int, maxLines: Int): String?</ID>
     <ID>NestedBlockDepth:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar$private fun collectRecentCodexRollouts( sftp: SshSftpChannel, sessionsDir: String, maxFiles: Int = 40, maxScanFiles: Int = 240 ): List&lt;SftpEntryInfo&gt;</ID>
     <ID>NestedBlockDepth:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar$private fun decodeUtf8Lines(buf: ByteArray, skipFirstPartial: Boolean): List&lt;String&gt;</ID>
     <ID>NestedBlockDepth:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar$private fun filterAgyUuidsByCwd( sftp: SshSftpChannel, agyRoot: String, uuids: List&lt;String&gt;, rawCwd: String, normCwd: String, maxMatches: Int = 8 ): List&lt;Pair&lt;String, SftpEntryInfo&gt;&gt;</ID>
     <ID>NestedBlockDepth:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar$private fun handleStep( sftp: SshSftpChannel, agentKind: TranscriptAgentKind, path: String, stepIndex: Int ): String</ID>
     <ID>NestedBlockDepth:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar$private fun handleTail( sftp: SshSftpChannel, agentKind: TranscriptAgentKind, path: String, offset: Long, windowBytes: Long, minInitialTurns: Int = MIN_INITIAL_USER_TURNS ): TranscriptChunkResult</ID>
-    <ID>NestedBlockDepth:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar$private fun hydrateTruncatedAgySteps( sftp: SshSftpChannel, sourcePath: String, outEvents: MutableList&lt;TranscriptRawEvent?&gt;, eventIdxByStep: Map&lt;Int, Int&gt;, offsetByStep: Map&lt;Int, Long&gt; )</ID>
     <ID>NestedBlockDepth:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar$private fun locateAgy( sftp: SshSftpChannel, home: String, rawCwd: String, normCwd: String, hints: TranscriptLocateHints ): TranscriptLocation?</ID>
     <ID>NestedBlockDepth:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar$private fun locateClaude( sftp: SshSftpChannel, home: String, pid: Long?, rawCwd: String, normCwd: String, hints: TranscriptLocateHints ): TranscriptLocation?</ID>
     <ID>NestedBlockDepth:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar$private fun locateCodex( sftp: SshSftpChannel, home: String, normCwd: String, hints: TranscriptLocateHints ): TranscriptLocation?</ID>
@@ -268,9 +285,11 @@
     <ID>NestedBlockDepth:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar$private fun projectLines( sftp: SshSftpChannel, agentKind: TranscriptAgentKind, sourcePath: String, buf: ByteArray, length: Int, baseOffset: Long ): List&lt;TranscriptRawEvent&gt;</ID>
     <ID>NestedBlockDepth:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar$private fun projectToolCall( name: String, args: JSONObject?, callId: String?, resultStep: Int? ): TranscriptToolCallSummary</ID>
     <ID>NestedBlockDepth:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar$private fun readCodexSessionMeta(rf: SshSftpFile, fallbackFileName: String): Pair&lt;String, String&gt;?</ID>
+    <ID>NestedBlockDepth:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar$private inline fun scanJsonlBackward( file: SshSftpFile, maxScanBytes: Long = Long.MAX_VALUE, chunkWin: Long = 524_288L, onChunkStart: () -&gt; Unit = {}, onLine: (String) -&gt; Boolean, onChunkEnd: () -&gt; Boolean = { true } )</ID>
     <ID>ReturnCount:ConnectionProtocolExec.kt$QueueInput$override fun read(): Int</ID>
     <ID>ReturnCount:ConnectionProtocolExec.kt$QueueInput$override fun read(b: ByteArray, off: Int, len: Int): Int</ID>
     <ID>ReturnCount:HerdrConnectionContract.kt$PreviewTerminalSession$override suspend fun sendSubmission( text: String, attachmentPaths: List&lt;String&gt;, isAgentTui: Boolean, submitWithEnter: Boolean ): Result&lt;Unit&gt;</ID>
+    <ID>ReturnCount:RemoteTranscriptDiscoveryExec.kt$RemoteTranscriptDiscoveryExec$fun parseStdout(stdout: String, expectedAgent: TranscriptAgentKind): ParseResult</ID>
     <ID>ReturnCount:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar$fun parseSessionMetaLine(buf: ByteArray, nlIndex: Int): Pair&lt;String, String&gt;?</ID>
     <ID>ReturnCount:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar$private fun JSONObject?.firstStr(vararg keys: String): String</ID>
     <ID>ReturnCount:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar$private fun alignBackToLineStart(file: SshSftpFile, fromOffset: Long): Long</ID>
@@ -294,10 +313,12 @@
     <ID>ReturnCount:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar$private fun readCodexSessionMeta(rf: SshSftpFile, fallbackFileName: String): Pair&lt;String, String&gt;?</ID>
     <ID>ReturnCount:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar$private fun resolveAgyLog(sftp: SshSftpChannel, agyRoot: String, uuid: String): SftpEntryInfo?</ID>
     <ID>ReturnCount:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar$private fun resolveCodexRolloutByIdAndDate( sftp: SshSftpChannel, sessionsDir: String, id: String, updatedAtIso: String ): SftpEntryInfo?</ID>
+    <ID>ReturnCount:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar$suspend fun locate( agentKind: TranscriptAgentKind, pid: Long?, cwd: String, hints: TranscriptLocateHints = TranscriptLocateHints() ): TranscriptLocation?</ID>
     <ID>ReturnCount:RemoteTranscriptSidecarTest.kt$RemoteTranscriptSidecarTest.LocalFsSftpChannel$override fun listDir(path: String): List&lt;SftpEntryInfo&gt;</ID>
     <ID>ReturnCount:SshjHcConnector.kt$SshjHcConnector.&lt;no name provided&gt;.&lt;no name provided&gt;$override fun statOrNull(path: String): SftpEntryInfo?</ID>
     <ID>ReturnCount:SshjHcConnector.kt$SshjHcConnector.&lt;no name provided&gt;.&lt;no name provided&gt;.&lt;no name provided&gt;$override fun readAt( fileOffset: Long, dst: ByteArray, dstOffset: Int, len: Int ): Int</ID>
     <ID>ThrowsCount:ZeroTierPeerWarmup.kt$ZeroTierPeerWarmup$suspend fun probe( factory: SocketFactory, endpoint: InetSocketAddress, onSocket: (Socket) -&gt; Unit, onSocketClosed: (Socket) -&gt; Unit, checkAttempt: () -&gt; Unit, onProgress: (String) -&gt; Unit ): Long</ID>
+    <ID>TooGenericExceptionCaught:RemoteTranscriptDiscoveryExec.kt$RemoteTranscriptDiscoveryExec$err: Exception</ID>
     <ID>TooGenericExceptionCaught:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar$err: Exception</ID>
     <ID>TooGenericExceptionCaught:SshHcConnectionController.kt$SshHcConnectionController$error: Exception</ID>
     <ID>TooGenericExceptionCaught:SshjHcConnector.kt$SshjHcConnector$error: Exception</ID>
@@ -306,7 +327,6 @@
     <ID>TooManyFunctions:HerdrConnectionContract.kt$PreviewTerminalSession : TerminalSession</ID>
     <ID>TooManyFunctions:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar : Closeable</ID>
     <ID>TooManyFunctions:SshHcConnectionController.kt$SshHcConnectionController : HerdrConnectionController</ID>
-    <ID>UnusedPrivateProperty:RemoteTranscriptSidecar.kt$RemoteTranscriptSidecar.Companion$private const val HISTORY_TAIL_BYTES: Long = 262_144L</ID>
     <ID>UseCheckOrError:SshHcConnectionController.kt$SshHcConnectionController$throw (lastError ?: IllegalStateException("No HC command was available"))</ID>
     <ID>UseCheckOrError:SshHcConnectionController.kt$SshHcConnectionController$throw IllegalStateException("尚未初始化旁路读取通道")</ID>
     <ID>UseCheckOrError:SshHcConnectionController.kt$SshHcConnectionController$throw IllegalStateException("尚未连接 HC")</ID>

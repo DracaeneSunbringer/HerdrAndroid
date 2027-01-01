@@ -56,4 +56,56 @@ class HcFrameCodecTest {
         assertEquals("{\"id\":1}", HcFramedClient.readHelloLine(input))
         assertArrayEquals(byteArrayOf(-1, 0, 10), HcFrameCodec.read(input)!!.payload)
     }
+
+    @Test fun readHeaderUsesSingleReadCallAndReusesHeaderBuffer() {
+        val first = HcFrame(42L, HcFrameKind.DATA, "hello".toByteArray())
+        val second = HcFrame(43L, HcFrameKind.CREDIT, byteArrayOf(0, 0, 1, 0))
+        val out = java.io.ByteArrayOutputStream()
+        val writeHeader = ByteArray(HcFrameCodec.HEADER_SIZE)
+        HcFrameCodec.write(out, first, writeHeader)
+        HcFrameCodec.write(out, second, writeHeader)
+        assertArrayEquals(HcFrameCodec.encode(first) + HcFrameCodec.encode(second), out.toByteArray())
+
+        var readCalls = 0
+        val countingInput = object : FilterInputStream(ByteArrayInputStream(out.toByteArray())) {
+            override fun read(): Int {
+                readCalls++
+                return super.read()
+            }
+
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                readCalls++
+                return super.read(b, off, len)
+            }
+        }
+        val readHeader = ByteArray(HcFrameCodec.HEADER_SIZE)
+        val decodedFirst = HcFrameCodec.read(countingInput, readHeader)!!
+        assertEquals(42L, decodedFirst.channel)
+        assertArrayEquals("hello".toByteArray(), decodedFirst.payload)
+        assertEquals(2, readCalls) // 1 call for 9-byte header + 1 call for payload
+
+        val decodedSecond = HcFrameCodec.read(countingInput, readHeader)!!
+        assertEquals(43L, decodedSecond.channel)
+        assertEquals(HcFrameKind.CREDIT, decodedSecond.kind)
+        assertArrayEquals(byteArrayOf(0, 0, 1, 0), decodedSecond.payload)
+        assertEquals(4, readCalls)
+
+        assertNull(HcFrameCodec.read(countingInput, readHeader))
+    }
+
+    @Test fun fragmentedHeaderWithReusableBufferDetectsCleanEofAndTruncation() {
+        val frame = HcFrame(5L, HcFrameKind.DATA, byteArrayOf(9, 8, 7))
+        val encoded = HcFrameCodec.encode(frame)
+        val readHeader = ByteArray(HcFrameCodec.HEADER_SIZE)
+        val fragmented = object : FilterInputStream(ByteArrayInputStream(encoded)) {
+            override fun read(b: ByteArray, off: Int, len: Int): Int = super.read(b, off, minOf(3, len))
+        }
+        val decoded = HcFrameCodec.read(fragmented, readHeader)!!
+        assertEquals(5L, decoded.channel)
+        assertArrayEquals(byteArrayOf(9, 8, 7), decoded.payload)
+        assertNull(HcFrameCodec.read(fragmented, readHeader))
+
+        val truncatedHeader = ByteArrayInputStream(encoded.copyOfRange(0, 4))
+        assertThrows(EOFException::class.java) { HcFrameCodec.read(truncatedHeader, readHeader) }
+    }
 }

@@ -35,17 +35,6 @@
     </issue>
 
     <issue
-        id="SdCardPath"
-        message="Do not hardcode &quot;/sdcard/&quot;; use `Environment.getExternalStorageDirectory().getPath()` instead"
-        errorLine1="            privateKeyPathHint = &quot;/sdcard/Android/data/dev.herdr.android/files/id_ed25519_herdr_android&quot;,"
-        errorLine2="                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/dev/herdr/android/ui/HerdrMainViewModel.kt"
-            line="161"
-            column="35"/>
-    </issue>
-
-    <issue
         id="BatteryLife"
         message="Use of `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` violates the Play Store Content Policy regarding acceptable use cases, as described in https://developer.android.com/training/monitoring-device-state/doze-standby.html"
         errorLine1="            val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {"
@@ -239,8 +228,19 @@
         errorLine2="                                                                                       ~~~~~~~~">
         <location
             file="src/main/java/dev/herdr/android/ui/components/HerdrComponents.kt"
-            line="218"
+            line="340"
             column="88"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be the first optional parameter"
+        errorLine1="    modifier: Modifier = Modifier,"
+        errorLine2="    ~~~~~~~~">
+        <location
+            file="src/main/java/dev/herdr/android/ui/components/HerdrComponents.kt"
+            line="486"
+            column="5"/>
     </issue>
 
     <issue
@@ -277,39 +277,6 @@
             file="src/main/AndroidManifest.xml"
             line="14"
             column="30"/>
-    </issue>
-
-    <issue
-        id="ObsoleteSdkInt"
-        message="Unnecessary; `SDK_INT` is always >= 26"
-        errorLine1="            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &amp;&amp; !context.packageManager.canRequestPackageInstalls()) {"
-        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/dev/herdr/android/update/AppUpdateManager.kt"
-            line="284"
-            column="17"/>
-    </issue>
-
-    <issue
-        id="ObsoleteSdkInt"
-        message="Unnecessary; `SDK_INT` is always >= 26"
-        errorLine1="    if (Build.VERSION.SDK_INT >= 24) {"
-        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/dev/herdr/android/ui/HerdrAppScreen.kt"
-            line="2890"
-            column="9"/>
-    </issue>
-
-    <issue
-        id="ObsoleteSdkInt"
-        message="Unnecessary; `SDK_INT` is always >= 26"
-        errorLine1="        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/dev/herdr/android/service/HerdrKeepAliveService.kt"
-            line="261"
-            column="13"/>
     </issue>
 
     <issue
@@ -359,7 +326,7 @@
         errorLine2="                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/dev/herdr/android/update/AppUpdateManager.kt"
-            line="287"
+            line="538"
             column="21"/>
     </issue>
 
@@ -392,7 +359,7 @@
         errorLine2="                ~~~~~~~~~">
         <location
             file="src/main/java/dev/herdr/android/ui/HerdrMainViewModel.kt"
-            line="486"
+            line="609"
             column="17"/>
     </issue>
 
@@ -403,7 +370,7 @@
         errorLine2="                ~~~~~~~~~">
         <location
             file="src/main/java/dev/herdr/android/ui/HerdrMainViewModel.kt"
-            line="489"
+            line="612"
             column="17"/>
     </issue>
 
@@ -414,7 +381,7 @@
         errorLine2="        ~~~~~~~~~~~~~">
         <location
             file="src/main/java/dev/herdr/android/ui/HerdrMainViewModel.kt"
-            line="716"
+            line="851"
             column="9"/>
     </issue>
 
@@ -425,7 +392,7 @@
         errorLine2="        ~~~~~~~~~~~~~">
         <location
             file="src/main/java/dev/herdr/android/ui/HerdrMainViewModel.kt"
-            line="1334"
+            line="1498"
             column="9"/>
     </issue>
 
@@ -436,7 +403,40 @@
         errorLine2="        ~~~~~~~~~~~~~">
         <location
             file="src/main/java/dev/herdr/android/ui/HerdrMainViewModel.kt"
-            line="1341"
+            line="1505"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `SharedPreferences.edit` instead?"
+        errorLine1="            encryptedPrefs.edit().remove(key).apply()"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/dev/herdr/android/security/HerdrSecretStore.kt"
+            line="210"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `SharedPreferences.edit` instead?"
+        errorLine1="            encryptedPrefs.edit().putString(key, encrypted).apply()"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/dev/herdr/android/security/HerdrSecretStore.kt"
+            line="215"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `SharedPreferences.edit` instead?"
+        errorLine1="        encryptedPrefs.edit().remove(key).apply()"
+        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/dev/herdr/android/security/HerdrSecretStore.kt"
+            line="227"
             column="9"/>
     </issue>
 

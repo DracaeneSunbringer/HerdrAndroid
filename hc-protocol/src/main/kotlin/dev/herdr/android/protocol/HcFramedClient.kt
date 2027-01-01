@@ -34,10 +34,15 @@ class HcFramedClient(
     private val input: InputStream,
     private val output: OutputStream,
     parentScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
-    private val rpcTimeoutMs: Long = 15_000
+    private val rpcTimeoutMs: Long = 15_000,
+    private val creditBatchThreshold: Int = HcFrameCodec.DEFAULT_CREDIT_BATCH_THRESHOLD
 ) : Closeable {
+    init {
+        require(creditBatchThreshold > 0) { "Credit batch threshold must be positive" }
+    }
     private val scope = CoroutineScope(parentScope.coroutineContext + SupervisorJob(parentScope.coroutineContext[Job]) + Dispatchers.IO)
     private val writerLock = Any()
+    private val writeHeaderBuffer = ByteArray(HcFrameCodec.HEADER_SIZE)
     private val nextId = AtomicLong(1)
     private val closed = AtomicBoolean(false)
     private val started = AtomicBoolean(false)
@@ -150,7 +155,13 @@ class HcFramedClient(
                 val channel = result.optLong("channel", -1)
                 if (channel !in 1..HcFrameCodec.MAX_CHANNEL) throw HcProtocolException("HC attach returned an invalid stream channel")
                 val summary = result.optJSONObject("terminal")?.let(HcJson::terminal)
-                val stream = HcIncomingStream(this, channel, summary, result.optBoolean("resize_notifications"))
+                val stream = HcIncomingStream(
+                    this,
+                    channel,
+                    summary,
+                    result.optBoolean("resize_notifications"),
+                    creditBatchThreshold
+                )
                 if (streams.putIfAbsent(channel, stream) != null) throw HcProtocolException("HC reused an open stream channel")
                 installed = stream
                 // Runs on the reader BEFORE completing the RPC. The very next frame may be DATA.
@@ -172,7 +183,7 @@ class HcFramedClient(
         ensureConnected()
         try {
             synchronized(writerLock) {
-                HcFrameCodec.write(output, frame)
+                HcFrameCodec.write(output, frame, writeHeaderBuffer)
                 output.flush()
             }
         } catch (error: IOException) {
@@ -188,9 +199,10 @@ class HcFramedClient(
     }
 
     private suspend fun readLoop() {
+        val readHeaderBuffer = ByteArray(HcFrameCodec.HEADER_SIZE)
         try {
             while (!closed.get()) {
-                val frame = HcFrameCodec.read(input) ?: throw EOFException("HC connection ended")
+                val frame = HcFrameCodec.read(input, readHeaderBuffer) ?: throw EOFException("HC connection ended")
                 if (frame.channel == 0L) {
                     when (frame.kind) {
                         HcFrameKind.DATA -> acceptResponse(parseJson(frame.payload.toString(Charsets.UTF_8)))
@@ -276,16 +288,18 @@ class HcFramedClient(
 
 internal data class HcTerminalRead(val text: String, val screenOnly: Boolean, val how: String = "")
 
-/** A bounded, single-consumer channel. Credits go back when DATA is consumed, not on socket receipt. */
+/** A bounded, single-consumer channel. Credits go back when DATA is consumed, batched by watermark. */
 class HcIncomingStream internal constructor(
     private val client: HcFramedClient,
     val channel: Long,
     val terminal: TerminalSummary?,
-    val resizeNotifications: Boolean
+    val resizeNotifications: Boolean,
+    private val creditBatchThreshold: Int = HcFrameCodec.DEFAULT_CREDIT_BATCH_THRESHOLD
 ) {
     private val queue = Channel<HcFrame>(Channel.UNLIMITED)
     private val queuedBytes = AtomicLong()
     private val queuedPackets = AtomicInteger()
+    private var uncreditedBytes = 0
 
     internal fun offer(frame: HcFrame): Boolean {
         val bytes = queuedBytes.addAndGet(frame.payload.size.toLong())
@@ -308,7 +322,12 @@ class HcIncomingStream internal constructor(
         queuedBytes.addAndGet(-frame.payload.size.toLong())
         queuedPackets.decrementAndGet()
         if (frame.kind == HcFrameKind.DATA && frame.payload.isNotEmpty()) {
-            client.writeFrame(HcFrameCodec.credit(channel, frame.payload.size))
+            uncreditedBytes += frame.payload.size
+            if (uncreditedBytes >= creditBatchThreshold) {
+                val toCredit = uncreditedBytes
+                client.writeFrame(HcFrameCodec.credit(channel, toCredit))
+                uncreditedBytes -= toCredit
+            }
         }
         return frame
     }

@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -27,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -36,10 +35,12 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -48,14 +49,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.herdr.android.ui.components.HerdrAlertCalloutCard
 import dev.herdr.android.ui.components.HerdrDivider
 import dev.herdr.android.ui.components.HerdrIcons
 import dev.herdr.android.ui.components.HerdrShapes
 import dev.herdr.android.ui.terminal.MarkdownBlockNode
 import dev.herdr.android.ui.theme.HerdrColors
 import dev.herdr.android.ui.theme.HerdrType
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 data class CodeHighlightPalette(
@@ -354,22 +359,25 @@ object CodeSyntaxHighlighter {
     }
 }
 
-internal const val HERDR_LINK_TAG = "HERDR_LINK"
 private val fileLineFragmentRegex = Regex("""^([^#]+)#L(\d+(?:-L?\d+)?)""", RegexOption.IGNORE_CASE)
 
 @Composable
-internal fun formatRichMarkdownInline(text: String): AnnotatedString {
+internal fun formatRichMarkdownInline(
+    text: String,
+    onLinkClick: ((String) -> Unit)? = null
+): AnnotatedString {
     val codeBg = HerdrColors.Raised
     val codeFg = if (HerdrColors.IsLight) Color(0xFF0F172A) else Color(0xFFE2E8F0)
     val accent = HerdrColors.Accent
     val muted = HerdrColors.Muted
-    return remember(text, codeBg, codeFg, accent, muted) {
+    return remember(text, codeBg, codeFg, accent, muted, onLinkClick) {
         buildRichMarkdownAnnotatedString(
             text = text,
             codeBg = codeBg,
             codeFg = codeFg,
             linkFg = accent,
-            strikeFg = muted
+            strikeFg = muted,
+            onLinkClick = onLinkClick
         )
     }
 }
@@ -379,7 +387,8 @@ internal fun buildRichMarkdownAnnotatedString(
     codeBg: Color,
     codeFg: Color,
     linkFg: Color,
-    strikeFg: Color
+    strikeFg: Color,
+    onLinkClick: ((String) -> Unit)? = null
 ): AnnotatedString = buildAnnotatedString {
     appendInlineMarkdown(
         builder = this,
@@ -390,7 +399,8 @@ internal fun buildRichMarkdownAnnotatedString(
         codeFg = codeFg,
         linkFg = linkFg,
         strikeFg = strikeFg,
-        depth = 0
+        depth = 0,
+        onLinkClick = onLinkClick
     )
 }
 
@@ -403,7 +413,8 @@ private fun appendInlineMarkdown(
     codeFg: Color,
     linkFg: Color,
     strikeFg: Color,
-    depth: Int
+    depth: Int,
+    onLinkClick: ((String) -> Unit)?
 ) {
     if (start >= end) return
     if (depth >= 8) {
@@ -460,35 +471,39 @@ private fun appendInlineMarkdown(
                     } else {
                         baseLabel
                     }
-                    builder.pushStringAnnotation(tag = HERDR_LINK_TAG, annotation = decodedTarget)
-                    val spanStart = builder.length
-                    builder.append(" $display ↗ ")
-                    builder.addStyle(
-                        SpanStyle(
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            background = codeBg,
-                            color = linkFg
-                        ),
-                        spanStart,
-                        builder.length
-                    )
-                    builder.pop()
+                    builder.withLink(
+                        LinkAnnotation.Clickable(
+                            tag = decodedTarget,
+                            styles = TextLinkStyles(
+                                style = SpanStyle(
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    background = codeBg,
+                                    color = linkFg
+                                )
+                            ),
+                            linkInteractionListener = { onLinkClick?.invoke(decodedTarget) }
+                        )
+                    ) {
+                        append(" $display ↗ ")
+                    }
                 } else {
-                    builder.pushStringAnnotation(tag = HERDR_LINK_TAG, annotation = rawUrl)
-                    val spanStart = builder.length
-                    appendInlineMarkdown(builder, text, labelStart, labelEnd, codeBg, codeFg, linkFg, strikeFg, depth + 1)
-                    builder.addStyle(
-                        SpanStyle(
-                            fontWeight = FontWeight.Medium,
-                            textDecoration = TextDecoration.Underline,
-                            color = linkFg
-                        ),
-                        spanStart,
-                        builder.length
-                    )
-                    builder.pop()
+                    builder.withLink(
+                        LinkAnnotation.Clickable(
+                            tag = rawUrl,
+                            styles = TextLinkStyles(
+                                style = SpanStyle(
+                                    fontWeight = FontWeight.Medium,
+                                    textDecoration = TextDecoration.Underline,
+                                    color = linkFg
+                                )
+                            ),
+                            linkInteractionListener = { onLinkClick?.invoke(rawUrl) }
+                        )
+                    ) {
+                        appendInlineMarkdown(builder, text, labelStart, labelEnd, codeBg, codeFg, linkFg, strikeFg, depth + 1, onLinkClick)
+                    }
                 }
                 i = linkEnd
                 continue
@@ -500,7 +515,7 @@ private fun appendInlineMarkdown(
             val close = findClosingMarker(text, i + 3, end, "***")
             if (close > i + 3) {
                 val spanStart = builder.length
-                appendInlineMarkdown(builder, text, i + 3, close, codeBg, codeFg, linkFg, strikeFg, depth + 1)
+                appendInlineMarkdown(builder, text, i + 3, close, codeBg, codeFg, linkFg, strikeFg, depth + 1, onLinkClick)
                 builder.addStyle(
                     SpanStyle(fontWeight = FontWeight.SemiBold, fontStyle = FontStyle.Italic),
                     spanStart,
@@ -516,7 +531,7 @@ private fun appendInlineMarkdown(
             val close = findClosingMarker(text, i + 2, end, "**")
             if (close > i + 2) {
                 val spanStart = builder.length
-                appendInlineMarkdown(builder, text, i + 2, close, codeBg, codeFg, linkFg, strikeFg, depth + 1)
+                appendInlineMarkdown(builder, text, i + 2, close, codeBg, codeFg, linkFg, strikeFg, depth + 1, onLinkClick)
                 builder.addStyle(SpanStyle(fontWeight = FontWeight.SemiBold), spanStart, builder.length)
                 i = close + 2
                 continue
@@ -528,7 +543,7 @@ private fun appendInlineMarkdown(
             val close = findClosingMarker(text, i + 2, end, "~~")
             if (close > i + 2) {
                 val spanStart = builder.length
-                appendInlineMarkdown(builder, text, i + 2, close, codeBg, codeFg, linkFg, strikeFg, depth + 1)
+                appendInlineMarkdown(builder, text, i + 2, close, codeBg, codeFg, linkFg, strikeFg, depth + 1, onLinkClick)
                 builder.addStyle(
                     SpanStyle(color = strikeFg, textDecoration = TextDecoration.LineThrough),
                     spanStart,
@@ -544,7 +559,7 @@ private fun appendInlineMarkdown(
             val close = findClosingSingleEmph(text, i + 1, end, c)
             if (close > i + 1) {
                 val spanStart = builder.length
-                appendInlineMarkdown(builder, text, i + 1, close, codeBg, codeFg, linkFg, strikeFg, depth + 1)
+                appendInlineMarkdown(builder, text, i + 1, close, codeBg, codeFg, linkFg, strikeFg, depth + 1, onLinkClick)
                 builder.addStyle(SpanStyle(fontStyle = FontStyle.Italic), spanStart, builder.length)
                 i = close + 1
                 continue
@@ -692,44 +707,20 @@ private fun RichInlineText(
     onCopy: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val annotated = formatRichMarkdownInline(text)
-    val hasLinks = remember(annotated) {
-        annotated.getStringAnnotations(HERDR_LINK_TAG, 0, annotated.length).isNotEmpty()
-    }
-    if (!hasLinks) {
-        Text(
-            text = annotated,
-            style = style,
-            color = color,
-            modifier = modifier.combinedClickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = {},
-                onLongClick = { onCopy(copyFallback) }
-            )
+    val annotated = formatRichMarkdownInline(text, onLinkClick = onCopy)
+    Text(
+        text = annotated,
+        style = style,
+        color = color,
+        modifier = modifier.combinedClickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = null,
+            role = Role.Button,
+            onLongClickLabel = "复制文本",
+            onClick = {},
+            onLongClick = { onCopy(copyFallback) }
         )
-    } else {
-        var layoutResult by remember(annotated) { mutableStateOf<TextLayoutResult?>(null) }
-        Text(
-            text = annotated,
-            style = style,
-            color = color,
-            onTextLayout = { layoutResult = it },
-            modifier = modifier.pointerInput(annotated, copyFallback) {
-                detectTapGestures(
-                    onLongPress = { onCopy(copyFallback) },
-                    onTap = { pos ->
-                        val layout = layoutResult ?: return@detectTapGestures
-                        val offset = layout.getOffsetForPosition(pos)
-                        val hit = annotated.getStringAnnotations(HERDR_LINK_TAG, offset, offset).firstOrNull()
-                        if (hit != null) {
-                            onCopy(hit.item)
-                        }
-                    }
-                )
-            }
-        )
-    }
+    )
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -912,52 +903,8 @@ private fun QuoteNodeView(
     rawMarkdown: String,
     onCopy: (String) -> Unit
 ) {
-    val barColor = when (node.alertType) {
-        "CAUTION" -> HerdrColors.Blocked
-        "WARNING" -> HerdrColors.Working
-        "TIP" -> HerdrColors.Done
-        else -> HerdrColors.Accent
-    }
-    val alertMeta = when (node.alertType) {
-        "CAUTION" -> HerdrIcons.AlertTriangle to "注意"
-        "WARNING" -> HerdrIcons.AlertTriangle to "警告"
-        "TIP" -> HerdrIcons.Sparkle to "提示"
-        "IMPORTANT" -> HerdrIcons.InfoCircle to "重要"
-        "NOTE" -> HerdrIcons.InfoCircle to "说明"
-        else -> null
-    }
     val body = node.lines.joinToString("\n")
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(HerdrShapes.Small)
-            .background(HerdrColors.Surface)
-            .border(0.6.dp, HerdrColors.Border, HerdrShapes.Small)
-            .drawBehind {
-                drawRect(color = barColor, size = Size(2.5.dp.toPx(), size.height))
-            }
-            .padding(start = 13.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        if (alertMeta != null) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                Icon(
-                    imageVector = alertMeta.first,
-                    contentDescription = null,
-                    tint = barColor,
-                    modifier = Modifier.size(13.dp)
-                )
-                Text(
-                    text = alertMeta.second,
-                    style = HerdrType.Caption,
-                    color = barColor,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-        }
+    HerdrAlertCalloutCard(alertKind = node.alertType) {
         if (body.isNotBlank()) {
             RichInlineText(
                 text = body,
@@ -1065,8 +1012,15 @@ internal fun SyntaxHighlightedCodeCard(
         if (visibleCount >= lines.size) code else lines.take(visibleCount).joinToString("\n")
     }
     var copied by remember(stateKey, code) { mutableStateOf(false) }
-    val highlighted = remember(visibleCode, language, palette) {
-        CodeSyntaxHighlighter.highlight(code = visibleCode, language = language, palette = palette)
+    val highlighted by produceState(
+        initialValue = AnnotatedString(visibleCode),
+        key1 = visibleCode,
+        key2 = language,
+        key3 = palette
+    ) {
+        value = withContext(Dispatchers.Default) {
+            CodeSyntaxHighlighter.highlight(code = visibleCode, language = language, palette = palette)
+        }
     }
     val gutterText = remember(visibleCount) {
         (1..visibleCount).joinToString("\n")
@@ -1116,7 +1070,7 @@ internal fun SyntaxHighlightedCodeCard(
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier
                     .clip(HerdrShapes.Small)
-                    .clickable {
+                    .clickable(role = Role.Button) {
                         onCopy(code)
                         copied = true
                     }
@@ -1133,7 +1087,7 @@ internal fun SyntaxHighlightedCodeCard(
             Text(
                 text = gutterText,
                 style = HerdrType.Mono.copy(fontSize = 11.5.sp, lineHeight = 17.sp, textAlign = TextAlign.End),
-                color = HerdrColors.Dim.copy(alpha = 0.7f),
+                color = HerdrColors.Dim,
                 softWrap = false,
                 modifier = Modifier
                     .width(gutterWidth)
@@ -1167,7 +1121,7 @@ internal fun SyntaxHighlightedCodeCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(HerdrColors.Raised.copy(alpha = 0.4f))
-                    .clickable { expanded = !expanded }
+                    .clickable(role = Role.Button) { expanded = !expanded }
                     .padding(vertical = 6.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -1329,6 +1283,160 @@ internal fun parseUnifiedDiffLines(diffText: String): List<ParsedDiffLine> {
     return out
 }
 
+internal data class RenderedUnifiedDiff(
+    val totalLines: Int,
+    val addCount: Int,
+    val delCount: Int,
+    val isCollapsible: Boolean,
+    val visibleLines: List<ParsedDiffLine>,
+    val hasLineNumbers: Boolean,
+    val maxDigits: Int,
+    val gutterAnnotated: AnnotatedString,
+    val codeAnnotated: AnnotatedString
+)
+
+internal fun buildPlainUnifiedDiffFallback(diffText: String): RenderedUnifiedDiff {
+    val normalized = diffText.replace("\r\n", "\n").replace('\r', '\n')
+    val rawLines = normalized.split('\n')
+    val isCollapsible = rawLines.size > 28
+    val visibleRaw = if (isCollapsible) rawLines.take(20) else rawLines
+    val gutterPlain = AnnotatedString(visibleRaw.indices.joinToString("\n") { " " })
+    val codePlain = AnnotatedString(visibleRaw.joinToString("\n"))
+    return RenderedUnifiedDiff(
+        totalLines = rawLines.size,
+        addCount = 0,
+        delCount = 0,
+        isCollapsible = isCollapsible,
+        visibleLines = emptyList(),
+        hasLineNumbers = false,
+        maxDigits = 1,
+        gutterAnnotated = gutterPlain,
+        codeAnnotated = codePlain
+    )
+}
+
+internal fun buildRenderedUnifiedDiff(
+    diffText: String,
+    expanded: Boolean,
+    palette: CodeHighlightPalette,
+    gutterDefaultFg: Color
+): RenderedUnifiedDiff {
+    val parsedAll = parseUnifiedDiffLines(diffText)
+    var addCount = 0
+    var delCount = 0
+    for (ln in parsedAll) {
+        if (ln.kind == DiffLineKind.ADD) addCount++
+        else if (ln.kind == DiffLineKind.DEL) delCount++
+    }
+    val isCollapsible = parsedAll.size > 28
+    val visibleLines = if (!isCollapsible || expanded) parsedAll else parsedAll.take(20)
+    val hasLineNumbers = visibleLines.any { it.oldLineNo != null || it.newLineNo != null }
+    val maxNo = visibleLines.maxOfOrNull { maxOf(it.oldLineNo ?: 0, it.newLineNo ?: 0) } ?: 0
+    val maxDigits = when {
+        maxNo >= 1000 -> 4
+        maxNo >= 100 -> 3
+        maxNo >= 10 -> 2
+        else -> 1
+    }
+    val gutterAnnotated = buildAnnotatedString {
+        visibleLines.forEachIndexed { idx, ln ->
+            val start = length
+            if (!hasLineNumbers) {
+                when (ln.kind) {
+                    DiffLineKind.ADD -> append("+")
+                    DiffLineKind.DEL -> append("-")
+                    DiffLineKind.CONTEXT, DiffLineKind.HUNK, DiffLineKind.META -> append(" ")
+                }
+            } else {
+                val noStr = (ln.newLineNo ?: ln.oldLineNo)?.toString()?.padStart(maxDigits)
+                    ?: "".padStart(maxDigits)
+                val sign = when (ln.kind) {
+                    DiffLineKind.ADD -> "+"
+                    DiffLineKind.DEL -> "-"
+                    DiffLineKind.CONTEXT, DiffLineKind.HUNK, DiffLineKind.META -> " "
+                }
+                append(noStr)
+                append(' ')
+                append(sign)
+            }
+            val color = when (ln.kind) {
+                DiffLineKind.ADD -> palette.diffAddBar
+                DiffLineKind.DEL -> palette.diffDelBar
+                DiffLineKind.CONTEXT, DiffLineKind.HUNK, DiffLineKind.META -> gutterDefaultFg
+            }
+            addStyle(
+                SpanStyle(
+                    color = color,
+                    fontWeight = if (ln.kind == DiffLineKind.ADD || ln.kind == DiffLineKind.DEL) {
+                        FontWeight.SemiBold
+                    } else {
+                        FontWeight.Normal
+                    }
+                ),
+                start,
+                length
+            )
+            if (idx < visibleLines.lastIndex) append('\n')
+        }
+    }
+    val addStrongBg = palette.diffAddStrongBg
+    val delStrongBg = palette.diffDelStrongBg
+    val codeAnnotated = buildAnnotatedString {
+        visibleLines.forEachIndexed { idx, ln ->
+            val start = length
+            append(ln.code)
+            val end = length
+            when (ln.kind) {
+                DiffLineKind.HUNK -> addStyle(
+                    SpanStyle(color = palette.diffHunkFg, fontWeight = FontWeight.SemiBold),
+                    start,
+                    end
+                )
+                DiffLineKind.META -> addStyle(
+                    SpanStyle(color = palette.diffMetaFg),
+                    start,
+                    end
+                )
+                DiffLineKind.ADD -> {
+                    addStyle(SpanStyle(color = palette.diffAddFg), start, end)
+                    val sr = ln.strongRange
+                    if (sr != null && sr.first >= 0 && sr.last < ln.code.length) {
+                        addStyle(
+                            SpanStyle(background = addStrongBg, fontWeight = FontWeight.SemiBold),
+                            start + sr.first,
+                            start + sr.last + 1
+                        )
+                    }
+                }
+                DiffLineKind.DEL -> {
+                    addStyle(SpanStyle(color = palette.diffDelFg), start, end)
+                    val sr = ln.strongRange
+                    if (sr != null && sr.first >= 0 && sr.last < ln.code.length) {
+                        addStyle(
+                            SpanStyle(background = delStrongBg, fontWeight = FontWeight.SemiBold),
+                            start + sr.first,
+                            start + sr.last + 1
+                        )
+                    }
+                }
+                DiffLineKind.CONTEXT -> Unit
+            }
+            if (idx < visibleLines.lastIndex) append('\n')
+        }
+    }
+    return RenderedUnifiedDiff(
+        totalLines = parsedAll.size,
+        addCount = addCount,
+        delCount = delCount,
+        isCollapsible = isCollapsible,
+        visibleLines = visibleLines,
+        hasLineNumbers = hasLineNumbers,
+        maxDigits = maxDigits,
+        gutterAnnotated = gutterAnnotated,
+        codeAnnotated = codeAnnotated
+    )
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun InlineUnifiedDiffCard(
@@ -1338,126 +1446,32 @@ internal fun InlineUnifiedDiffCard(
     onCopy: (String) -> Unit
 ) {
     val palette = rememberCodeHighlightPalette()
-    val parsedAll = remember(diffText) { parseUnifiedDiffLines(diffText) }
-    val (addCount, delCount) = remember(parsedAll) {
-        var adds = 0
-        var dels = 0
-        for (ln in parsedAll) {
-            if (ln.kind == DiffLineKind.ADD) adds++
-            else if (ln.kind == DiffLineKind.DEL) dels++
-        }
-        adds to dels
-    }
-    val isCollapsible = parsedAll.size > 28
     var expanded by remember(stateKey) { mutableStateOf(false) }
-    val visibleLines = remember(parsedAll, isCollapsible, expanded) {
-        if (!isCollapsible || expanded) parsedAll else parsedAll.take(20)
-    }
-
-    val hasLineNumbers = remember(visibleLines) {
-        visibleLines.any { it.oldLineNo != null || it.newLineNo != null }
-    }
-    val maxDigits = remember(visibleLines) {
-        val maxNo = visibleLines.maxOfOrNull { maxOf(it.oldLineNo ?: 0, it.newLineNo ?: 0) } ?: 0
-        when {
-            maxNo >= 1000 -> 4
-            maxNo >= 100 -> 3
-            maxNo >= 10 -> 2
-            else -> 1
+    val gutterDefaultFg = HerdrColors.Dim
+    val initialFallback = remember(diffText) { buildPlainUnifiedDiffFallback(diffText) }
+    val renderedDiff by produceState(
+        initialValue = initialFallback,
+        key1 = diffText,
+        key2 = expanded,
+        key3 = palette
+    ) {
+        value = withContext(Dispatchers.Default) {
+            buildRenderedUnifiedDiff(
+                diffText = diffText,
+                expanded = expanded,
+                palette = palette,
+                gutterDefaultFg = gutterDefaultFg
+            )
         }
     }
-    val gutterDefaultFg = HerdrColors.Dim.copy(alpha = 0.85f)
-    val gutterAnnotated = remember(visibleLines, hasLineNumbers, maxDigits, palette, gutterDefaultFg) {
-        buildAnnotatedString {
-            visibleLines.forEachIndexed { idx, ln ->
-                val start = length
-                if (!hasLineNumbers) {
-                    when (ln.kind) {
-                        DiffLineKind.ADD -> append("+")
-                        DiffLineKind.DEL -> append("-")
-                        DiffLineKind.CONTEXT, DiffLineKind.HUNK, DiffLineKind.META -> append(" ")
-                    }
-                } else {
-                    val noStr = (ln.newLineNo ?: ln.oldLineNo)?.toString()?.padStart(maxDigits)
-                        ?: "".padStart(maxDigits)
-                    val sign = when (ln.kind) {
-                        DiffLineKind.ADD -> "+"
-                        DiffLineKind.DEL -> "-"
-                        DiffLineKind.CONTEXT, DiffLineKind.HUNK, DiffLineKind.META -> " "
-                    }
-                    append(noStr)
-                    append(' ')
-                    append(sign)
-                }
-                val color = when (ln.kind) {
-                    DiffLineKind.ADD -> palette.diffAddBar
-                    DiffLineKind.DEL -> palette.diffDelBar
-                    DiffLineKind.CONTEXT, DiffLineKind.HUNK, DiffLineKind.META -> gutterDefaultFg
-                }
-                addStyle(
-                    SpanStyle(
-                        color = color,
-                        fontWeight = if (ln.kind == DiffLineKind.ADD || ln.kind == DiffLineKind.DEL) {
-                            FontWeight.SemiBold
-                        } else {
-                            FontWeight.Normal
-                        }
-                    ),
-                    start,
-                    length
-                )
-                if (idx < visibleLines.lastIndex) append('\n')
-            }
-        }
-    }
-
-    val addStrongBg = palette.diffAddStrongBg
-    val delStrongBg = palette.diffDelStrongBg
-    val codeAnnotated = remember(visibleLines, palette, addStrongBg, delStrongBg) {
-        buildAnnotatedString {
-            visibleLines.forEachIndexed { idx, ln ->
-                val start = length
-                append(ln.code)
-                val end = length
-                when (ln.kind) {
-                    DiffLineKind.HUNK -> addStyle(
-                        SpanStyle(color = palette.diffHunkFg, fontWeight = FontWeight.SemiBold),
-                        start,
-                        end
-                    )
-                    DiffLineKind.META -> addStyle(
-                        SpanStyle(color = palette.diffMetaFg),
-                        start,
-                        end
-                    )
-                    DiffLineKind.ADD -> {
-                        addStyle(SpanStyle(color = palette.diffAddFg), start, end)
-                        val sr = ln.strongRange
-                        if (sr != null && sr.first >= 0 && sr.last < ln.code.length) {
-                            addStyle(
-                                SpanStyle(background = addStrongBg, fontWeight = FontWeight.SemiBold),
-                                start + sr.first,
-                                start + sr.last + 1
-                            )
-                        }
-                    }
-                    DiffLineKind.DEL -> {
-                        addStyle(SpanStyle(color = palette.diffDelFg), start, end)
-                        val sr = ln.strongRange
-                        if (sr != null && sr.first >= 0 && sr.last < ln.code.length) {
-                            addStyle(
-                                SpanStyle(background = delStrongBg, fontWeight = FontWeight.SemiBold),
-                                start + sr.first,
-                                start + sr.last + 1
-                            )
-                        }
-                    }
-                    DiffLineKind.CONTEXT -> Unit
-                }
-                if (idx < visibleLines.lastIndex) append('\n')
-            }
-        }
-    }
+    val addCount = renderedDiff.addCount
+    val delCount = renderedDiff.delCount
+    val isCollapsible = renderedDiff.isCollapsible
+    val visibleLines = renderedDiff.visibleLines
+    val hasLineNumbers = renderedDiff.hasLineNumbers
+    val maxDigits = renderedDiff.maxDigits
+    val gutterAnnotated = renderedDiff.gutterAnnotated
+    val codeAnnotated = renderedDiff.codeAnnotated
 
     var copied by remember(stateKey, diffText) { mutableStateOf(false) }
     var gutterLayout by remember(visibleLines) { mutableStateOf<TextLayoutResult?>(null) }
@@ -1522,7 +1536,7 @@ internal fun InlineUnifiedDiffCard(
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier
                     .clip(HerdrShapes.Small)
-                    .clickable {
+                    .clickable(role = Role.Button) {
                         onCopy(diffText)
                         copied = true
                     }
@@ -1584,6 +1598,8 @@ internal fun InlineUnifiedDiffCard(
                     .combinedClickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
+                        role = Role.Button,
+                        onLongClickLabel = "复制 Diff",
                         onClick = {},
                         onLongClick = { onCopy(diffText) }
                     )
@@ -1632,12 +1648,12 @@ internal fun InlineUnifiedDiffCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(HerdrColors.Surface)
-                    .clickable { expanded = !expanded }
+                    .clickable(role = Role.Button) { expanded = !expanded }
                     .padding(vertical = 5.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = if (expanded) "收起 Diff ▴" else "展开完整 Diff (${parsedAll.size} 行) ▾",
+                    text = if (expanded) "收起 Diff ▴" else "展开完整 Diff (${renderedDiff.totalLines} 行) ▾",
                     style = HerdrType.Caption,
                     color = HerdrColors.Accent,
                     fontWeight = FontWeight.Medium

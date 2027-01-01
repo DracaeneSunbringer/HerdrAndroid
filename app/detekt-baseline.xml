@@ -32,9 +32,11 @@
     <ID>ComplexCondition:CodexTranscriptSpec.kt$CodexTranscriptSpec$"q or Esc" in trimmed || "q or esc" in trimmed || "Esc close" in trimmed || "esc close" in trimmed || "ctrl+t close" in trimmed || "Ctrl+T close" in trimmed || "ctrl+t to close" in trimmed || "Ctrl+T to close" in trimmed || "ctrl+t back" in trimmed || "Ctrl+T back" in trimmed || "PgUp/PgDn" in trimmed || "pgup/pgdn" in trimmed || "Home/End" in trimmed || "home/end" in trimmed || ("/ find" in trimmed &amp;&amp; "next" in trimmed)</ID>
     <ID>ComplexCondition:CodexTranscriptSpec.kt$CodexTranscriptSpec$(c0 == 'L' || c0 == 'l' || c0 == 'V' || c0 == 'v') &amp;&amp; transcriptOverlayFooterRegex.matches(trimmed)</ID>
     <ID>ComplexCondition:CodexTranscriptSpec.kt$CodexTranscriptSpec$c0.code in 0x2E80..0x9FFF || c0.code in 0xFF00..0xFFEF || c0 in "#*&gt;-•◦▪‣☐☑⚠■ⓘ✔✗✘↳└├│━─（(" || c0 in '0'..'9'</ID>
-    <ID>ComplexCondition:HerdrMainViewModel.kt$HerdrMainViewModel$!attached &amp;&amp; _activeSession.value === session &amp;&amp; HerdrKeepAliveCoordinator.userWantsConnectionAlive &amp;&amp; _appSettings.value.keepAliveInBackground &amp;&amp; controller.connectionState.value is ConnectionState.Connected</ID>
+    <ID>ComplexCondition:HerdrMainViewModel.kt$HerdrMainViewModel$!attached &amp;&amp; attachGeneration.get() == expectedToken &amp;&amp; _activeSession.value === session &amp;&amp; HerdrKeepAliveCoordinator.userWantsConnectionAlive &amp;&amp; _appSettings.value.keepAliveInBackground &amp;&amp; controller.connectionState.value is ConnectionState.Connected</ID>
     <ID>ComplexCondition:HerdrMainViewModel.kt$HerdrMainViewModel$!current.hasEarlier || current.isLoadingEarlier || current.path.isBlank() || current.headOffset &lt;= 0L</ID>
     <ID>ComplexCondition:HerdrMainViewModel.kt$HerdrMainViewModel$!forceRelocate &amp;&amp; !needsUpgradeLocate &amp;&amp; curState?.locateAttempted == true &amp;&amp; nowMs - lastMissMs &lt; 1_500L</ID>
+    <ID>ComplexCondition:HerdrMainViewModel.kt$HerdrMainViewModel$HerdrKeepAliveCoordinator.userWantsConnectionAlive &amp;&amp; _appSettings.value.keepAliveInBackground &amp;&amp; connectJob?.isActive != true &amp;&amp; connectionState.value !is ConnectionState.Connected</ID>
+    <ID>ComplexCondition:HerdrMainViewModel.kt$HerdrMainViewModel$attachGeneration.get() == expectedToken &amp;&amp; _activeSession.value === session &amp;&amp; HerdrKeepAliveCoordinator.userWantsConnectionAlive &amp;&amp; controller.connectionState.value is ConnectionState.Connected</ID>
     <ID>ComplexCondition:HerdrMainViewModel.kt$HerdrMainViewModel$cachedSummary != null &amp;&amp; cachedSummary.cwd.isNotBlank() &amp;&amp; (cachedSummary.rootPid != null || cachedSummary.foregroundPid != null || agentKind != TranscriptAgentKind.CLAUDE)</ID>
     <ID>ComplexCondition:HerdrMainViewModel.kt$HerdrMainViewModel$isActive &amp;&amp; attemptIndex &lt; maxAttempts &amp;&amp; HerdrKeepAliveCoordinator.userWantsConnectionAlive &amp;&amp; _appSettings.value.keepAliveInBackground &amp;&amp; controller.connectionState.value !is ConnectionState.Connected</ID>
     <ID>ComplexCondition:HerdrMainViewModel.kt$HerdrMainViewModel$isInitialRead &amp;&amp; updated.hasEarlier &amp;&amp; updated.headOffset &gt; 0L &amp;&amp; updated.events.count { it is TranscriptRawEvent.UserMessage } &lt; RemoteTranscriptSidecar.MIN_INITIAL_USER_TURNS</ID>
@@ -85,14 +87,13 @@
     <ID>ComplexCondition:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$boxPipeCounts[idx] &gt; 0 &amp;&amp; !(dialect == TerminalDialect.PI &amp;&amp; piPipeSummaryRegex.matches(lines[idx])) &amp;&amp; idx + 1 &lt; lines.size &amp;&amp; (firstChars[idx + 1] == '─' || firstChars[idx + 1] == '━' || firstChars[idx + 1] == '═') &amp;&amp; hasBoxCorners[idx + 1] &amp;&amp; pipeCrossSeparatorRegex.matches(lines[idx + 1])</ID>
     <ID>ComplexCondition:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$c0 != 'c' &amp;&amp; c0 != 'l' &amp;&amp; c0 != 'v' &amp;&amp; c0 != 'f' &amp;&amp; c0 != 'd' &amp;&amp; c0 != 'a' &amp;&amp; c0 != 'e' &amp;&amp; c0 != 'i'</ID>
     <ID>ComplexCondition:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$c0 !in '0'..'9' &amp;&amp; (ind != 0 || (c0 != '@' &amp;&amp; c0 != 'd' &amp;&amp; c0 != '+' &amp;&amp; c0 != '-' &amp;&amp; c0 != 'i'))</ID>
-    <ID>ComplexCondition:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$c0 !in '0'..'9' &amp;&amp; c0 != '@' &amp;&amp; c0 != 'd' &amp;&amp; c0 != '+' &amp;&amp; c0 != '-' &amp;&amp; c0 != 'i'</ID>
     <ID>ComplexCondition:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$c0 == '└' || c0 == '├' || c0 == '⎿' || c0 == '↳'</ID>
     <ID>ComplexCondition:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$dialect == TerminalDialect.CODEX &amp;&amp; indent == 0 &amp;&amp; rawC0 == '•' &amp;&amp; line.startsWith("• ")</ID>
     <ID>ComplexCondition:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$i &lt; lines.size &amp;&amp; !lineIsBlank[i] &amp;&amp; !lineIsPrompt[i] &amp;&amp; !lineIsToolHead[i]</ID>
-    <ID>ComplexCondition:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$i &lt; lines.size &amp;&amp; lines[i].isNotBlank() &amp;&amp; !isPromptLine(lines[i]) &amp;&amp; !isToolHead(lines[i]) &amp;&amp; !isCodexStructuredAlertStart(lines[i]) &amp;&amp; !CodexTranscriptSpec.finalSeparatorRegex.matches(lines[i])</ID>
-    <ID>ComplexCondition:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$i &lt; lines.size &amp;&amp; lines[i].isNotBlank() &amp;&amp; (CodexTranscriptSpec.finalSeparatorMetricsContRegex.matches(lines[i]) || (indentOf(lines[i]) == 2 &amp;&amp; !isPromptLine(lines[i]) &amp;&amp; !isToolHead(lines[i]) &amp;&amp; !CodexTranscriptSpec.threadRecapHeadRegex.matches(lines[i]) &amp;&amp; !isCodexStructuredAlertStart(lines[i])))</ID>
+    <ID>ComplexCondition:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$i &lt; lines.size &amp;&amp; lines[i].isNotBlank() &amp;&amp; !isPromptLine(lines[i]) &amp;&amp; !lineIsToolHead[i] &amp;&amp; !isCodexStructuredAlertStart(lines[i]) &amp;&amp; !CodexTranscriptSpec.finalSeparatorRegex.matches(lines[i])</ID>
+    <ID>ComplexCondition:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$i &lt; lines.size &amp;&amp; lines[i].isNotBlank() &amp;&amp; (CodexTranscriptSpec.finalSeparatorMetricsContRegex.matches(lines[i]) || (indentOf(lines[i]) == 2 &amp;&amp; !isPromptLine(lines[i]) &amp;&amp; !lineIsToolHead[i] &amp;&amp; !CodexTranscriptSpec.threadRecapHeadRegex.matches(lines[i]) &amp;&amp; !isCodexStructuredAlertStart(lines[i])))</ID>
     <ID>ComplexCondition:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$i &lt; lines.size &amp;&amp; lines[i].isNotBlank() &amp;&amp; indentOf(lines[i]) &gt;= 2 &amp;&amp; !isCodexStructuredAlertStart(lines[i])</ID>
-    <ID>ComplexCondition:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$i &lt; lines.size &amp;&amp; lines[i].isNotBlank() &amp;&amp; indentOf(lines[i]) &gt;= 2 &amp;&amp; !isPromptLine(lines[i]) &amp;&amp; !isToolHead(lines[i]) &amp;&amp; !isCodexStructuredAlertStart(lines[i])</ID>
+    <ID>ComplexCondition:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$i &lt; lines.size &amp;&amp; lines[i].isNotBlank() &amp;&amp; indentOf(lines[i]) &gt;= 2 &amp;&amp; !isPromptLine(lines[i]) &amp;&amp; !lineIsToolHead[i] &amp;&amp; !isCodexStructuredAlertStart(lines[i])</ID>
     <ID>ComplexCondition:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$idx + 1 &lt; lines.size &amp;&amp; !lineIsBlank[idx] &amp;&amp; !lineIsPrompt[idx] &amp;&amp; !lineIsToolHead[idx] &amp;&amp; (firstChars[idx + 1] == '─' || firstChars[idx + 1] == '━' || firstChars[idx + 1] == '═') &amp;&amp; CodexTranscriptSpec.gridTableRuleRegex.matches(lines[idx + 1])</ID>
     <ID>ComplexCondition:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$line.startsWith("• ") || isCodexStructuredAlertStartIdx(idx) || ((c0 == 'W' || c0 == 'w') &amp;&amp; CodexTranscriptSpec.finalSeparatorRegex.matches(line)) || (c0 in "+−-…⋮." &amp;&amp; CodexTranscriptSpec.disclosureOrEllipsisRegex.matches(trimmedLines[idx])) || (c0 == '↳' &amp;&amp; CodexTranscriptSpec.threadRecapHeadRegex.matches(line))</ID>
     <ID>ComplexCondition:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$lineIndents[i] &gt;= 2 &amp;&amp; !rl.startsWith("• ") &amp;&amp; !lineIsToolHead[i] &amp;&amp; !lineIsToolChild[i] &amp;&amp; !CodexTranscriptSpec.commandContPipeRegex.matches(rl) &amp;&amp; !lineIsPrompt[i] &amp;&amp; !isCodexStructuredAlertStart(rl) &amp;&amp; !CodexTranscriptSpec.finalSeparatorRegex.matches(rl)</ID>
@@ -103,7 +104,7 @@
     <ID>ComplexCondition:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$lineIsPrompt[j] || lineIsAlert[j] || lineIsToolHead[j] || lineIsToolChild[j] || lineIsMoreActions[j]</ID>
     <ID>ComplexCondition:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$lineIsPrompt[j] || lineIsToolHead[j] || lineIsToolChild[j] || lineIsMoreActions[j] || lineIsAlert[j]</ID>
     <ID>ComplexCondition:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$lineIsPrompt[k] || ((c0 == 'W' || c0 == 'w') &amp;&amp; CodexTranscriptSpec.finalSeparatorRegex.matches(l)) || isCodexStructuredAlertStartIdx(k)</ID>
-    <ID>ComplexCondition:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$lineIsPrompt[probe] || lineIsAlert[probe] || fenceRegex.matches(pl) || isTableLine(pl)</ID>
+    <ID>ComplexCondition:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$lineIsPrompt[probe] || lineIsAlert[probe] || fenceRegex.matches(pl) || lineIsTable[probe]</ID>
     <ID>ComplexCondition:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$lineIsToolHead[idx] || lineIsToolChild[idx] || lineIsPrompt[idx] || lineIsAlert[idx]</ID>
     <ID>ComplexCondition:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$lineIsToolHead[k] || lineIsToolChild[k] || (c0 == '│' &amp;&amp; CodexTranscriptSpec.commandContPipeRegex.matches(l)) || l.startsWith("• ")</ID>
     <ID>ComplexCondition:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$menuOptionRegex.matches(nl) || promptMenuOptionRegex.matches(nl) || (lineIndents[next] &gt;= 2 &amp;&amp; !lineIsPrompt[next] &amp;&amp; !lineIsToolHead[next])</ID>
@@ -115,13 +116,14 @@
     <ID>ComplexCondition:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$t.startsWith("• ") || t.startsWith("› ") || isAlertLine(l) || isCodexStructuredAlertStart(l)</ID>
     <ID>ComplexCondition:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$toolChildRegex.matches(l) || indentOf(l) &gt;= 2 &amp;&amp; (t.startsWith("✔") || t.startsWith("✓") || t.startsWith("□") || t.startsWith("☐") || t.startsWith("☑") || indentOf(l) &gt;= 4)</ID>
     <ID>ComplexCondition:TerminalSequenceCoordinator.kt$TerminalSequenceCoordinator$finalOp is SequenceOperation.CloseSlashModal || finalOp is SequenceOperation.DismissBtwCard || finalOp is SequenceOperation.SendBtwQuestion || finalOp is SequenceOperation.SubmitAskAnswer || (finalOp is SequenceOperation.SendSlashCommand &amp;&amp; lastState?.activeSlashModal == null)</ID>
-    <ID>CyclomaticComplexMethod:AgentWorkbenchPane.kt$@Composable fun AgentWorkbenchPane( session: TerminalSession?, summary: TerminalSummary?, allLiveTerminals: List&lt;TerminalSummary&gt;, acknowledgedDoneTurns: Map&lt;String, Int&gt;, draftText: String, dispatchedReceipt: DispatchedReceipt?, stagedAttachments: List&lt;StagedImageAttachment&gt;, queuedPrompts: List&lt;QueuedPromptItem&gt; = emptyList(), requestInputFocusSignal: Long, sequenceStatus: SequenceExecutionStatus?, appSettings: HerdrAppSettings, savedDesktopDims: Map&lt;String, Pair&lt;Int, Int&gt;&gt;, mobilePtyTargetCols: Int, onNavigateBack: () -&gt; Unit, onSwitchTerminal: (TerminalSummary) -&gt; Unit, onUpdateDraft: (String) -&gt; Unit, onUploadImages: (List&lt;Uri&gt;) -&gt; Unit, onRemoveAttachment: (String) -&gt; Unit, onSendSubmission: (String, Boolean, Boolean) -&gt; Unit, onEnqueuePrompt: (String, Boolean, QueuedDispatchMode) -&gt; Unit = { _, _, _ -&gt; }, onSendQueuedPromptNow: (String) -&gt; Unit = {}, onEditQueuedPrompt: (String) -&gt; Unit = {}, onRemoveQueuedPrompt: (String) -&gt; Unit = {}, onMoveQueuedPromptToTop: (String) -&gt; Unit = {}, onSyncLiveAgentStatus: (AgentStateWord, Int) -&gt; Unit = { _, _ -&gt; }, onTakeoverPtyWidth: (Int) -&gt; Unit, onReleasePtyWidth: () -&gt; Unit, onSendLine: (String, Boolean) -&gt; Unit, onSendSpecialKey: (String) -&gt; Unit, onInterrupt: () -&gt; Unit, onCancelSequence: () -&gt; Unit, onSubmitAgyAskAnswer: (questionIndex: Int, selectedNumbers: Set&lt;Int&gt;, writeInText: String?) -&gt; Unit, onNavigateAgyAsk: (AskNavDirection, Int) -&gt; Unit, onCycleAgyModeTo: (AgyAgentMode) -&gt; Unit, onRunAgySlashCommand: (commandText: String, expectModal: AgySlashModalKind?) -&gt; Unit, onSelectAgyModalItem: (AgySlashModalKind, Int, Boolean, String?) -&gt; Unit, onStepAgyModalValue: (AgySlashModalKind, Int, Boolean, String?) -&gt; Unit, onSwitchAgyModalTab: (AgySlashModalKind, Boolean) -&gt; Unit, onFilterAgyModal: (AgySlashModalKind, String) -&gt; Unit, onSendAgyModalKey: (AgySlashModalKind, String, Boolean) -&gt; Unit, onCloseAgyModal: () -&gt; Unit, onSendAgyBtwQuestion: (String) -&gt; Unit, onDismissAgyBtw: () -&gt; Unit, onToggleAgyBtwExpand: () -&gt; Unit, btwHistory: List&lt;AgyBtwTurn&gt; = emptyList(), isViewingBtwHistory: Boolean = false, onSyncLiveBtwCard: (AgyBtwCardState?) -&gt; Unit = {}, onOpenBtwHistory: () -&gt; Unit = {}, cachedReaderBlocks: List&lt;TerminalSemanticBlock&gt; = emptyList(), onUpdateCachedReaderBlocks: (List&lt;TerminalSemanticBlock&gt;) -&gt; Unit = {}, transcriptState: TerminalTranscriptUiState? = null, onRequestTranscriptSync: (TerminalDialect, Boolean) -&gt; Unit = { _, _ -&gt; }, onLoadEarlierTranscript: () -&gt; Unit = {}, onLoadTranscriptStepOutput: (Int) -&gt; Unit = {}, onPickTerminal: () -&gt; Unit )</ID>
+    <ID>CyclomaticComplexMethod:AgentWorkbenchPane.kt$@Composable fun AgentWorkbenchPane( session: TerminalSession?, summary: TerminalSummary?, allLiveTerminals: List&lt;TerminalSummary&gt;, acknowledgedDoneTurns: Map&lt;String, Int&gt;, draftText: String, draftRevision: Long = 0L, composerSendStatus: ComposerSendStatus = ComposerSendStatus.Idle, dispatchedReceipt: DispatchedReceipt?, stagedAttachments: List&lt;StagedImageAttachment&gt;, queuedPrompts: List&lt;QueuedPromptItem&gt; = emptyList(), requestInputFocusSignal: Long, sequenceStatus: SequenceExecutionStatus?, appSettings: HerdrAppSettings, savedDesktopDims: Map&lt;String, Pair&lt;Int, Int&gt;&gt;, mobilePtyTargetCols: Int, onNavigateBack: () -&gt; Unit, onSwitchTerminal: (TerminalSummary) -&gt; Unit, onUpdateDraft: (String) -&gt; Unit, onClearComposerSendError: () -&gt; Unit = {}, onUploadImages: (List&lt;Uri&gt;) -&gt; Unit, onRemoveAttachment: (String) -&gt; Unit, onSendSubmission: (String, Boolean, Boolean) -&gt; Unit, onEnqueuePrompt: (String, Boolean, QueuedDispatchMode) -&gt; Unit = { _, _, _ -&gt; }, onSendQueuedPromptNow: (String) -&gt; Unit = {}, onEditQueuedPrompt: (String) -&gt; Unit = {}, onRemoveQueuedPrompt: (String) -&gt; Unit = {}, onMoveQueuedPromptToTop: (String) -&gt; Unit = {}, onSyncLiveAgentStatus: (AgentStateWord, Int) -&gt; Unit = { _, _ -&gt; }, onTakeoverPtyWidth: (Int) -&gt; Unit, onReleasePtyWidth: () -&gt; Unit, onSendLine: (String, Boolean) -&gt; Unit, onSendSpecialKey: (String) -&gt; Unit, onInterrupt: () -&gt; Unit, onCancelSequence: () -&gt; Unit, onSubmitAgyAskAnswer: (questionIndex: Int, selectedNumbers: Set&lt;Int&gt;, writeInText: String?) -&gt; Unit, onNavigateAgyAsk: (AskNavDirection, Int) -&gt; Unit, onCycleAgyModeTo: (AgyAgentMode) -&gt; Unit, onRunAgySlashCommand: (commandText: String, expectModal: AgySlashModalKind?) -&gt; Unit, onSelectAgyModalItem: (AgySlashModalKind, Int, Boolean, String?) -&gt; Unit, onStepAgyModalValue: (AgySlashModalKind, Int, Boolean, String?) -&gt; Unit, onSwitchAgyModalTab: (AgySlashModalKind, Boolean) -&gt; Unit, onFilterAgyModal: (AgySlashModalKind, String) -&gt; Unit, onSendAgyModalKey: (AgySlashModalKind, String, Boolean) -&gt; Unit, onCloseAgyModal: () -&gt; Unit, onSendAgyBtwQuestion: (String) -&gt; Unit, onDismissAgyBtw: () -&gt; Unit, onToggleAgyBtwExpand: () -&gt; Unit, btwHistory: List&lt;AgyBtwTurn&gt; = emptyList(), isViewingBtwHistory: Boolean = false, onSyncLiveBtwCard: (AgyBtwCardState?) -&gt; Unit = {}, onOpenBtwHistory: () -&gt; Unit = {}, cachedReaderBlocks: List&lt;TerminalSemanticBlock&gt; = emptyList(), onUpdateCachedReaderBlocks: (List&lt;TerminalSemanticBlock&gt;) -&gt; Unit = {}, transcriptState: TerminalTranscriptUiState? = null, onRequestTranscriptSync: (TerminalDialect, Boolean) -&gt; Unit = { _, _ -&gt; }, onLoadEarlierTranscript: () -&gt; Unit = {}, onLoadTranscriptStepOutput: (Int) -&gt; Unit = {}, onPickTerminal: () -&gt; Unit )</ID>
+    <ID>CyclomaticComplexMethod:AgentWorkbenchPane.kt$@Composable private fun QueuedPromptsTray( items: List&lt;QueuedPromptItem&gt;, liveStatus: AgentStateWord, onSendNow: (String) -&gt; Unit, onEdit: (String) -&gt; Unit, onMoveToTop: (String) -&gt; Unit, onRemove: (String) -&gt; Unit )</ID>
     <ID>CyclomaticComplexMethod:AgentWorkbenchPane.kt$@Composable private fun TurnDirectorySheet( visible: Boolean, turns: List&lt;ConversationTurn&gt;, activeTurnIndex: Int, turnNumberOffset: Int, totalDisplayTurns: Int, collapsedTurnKeys: Set&lt;String&gt;, hasLoadEarlier: Boolean, isLoadingEarlier: Boolean, onLoadEarlier: () -&gt; Unit, onJumpToTurn: (ConversationTurn) -&gt; Unit, onToggleCollapseOlder: () -&gt; Unit, onDismiss: () -&gt; Unit )</ID>
-    <ID>CyclomaticComplexMethod:AgentWorkbenchPane.kt$@Composable private fun WorkbenchComposer( sessionAddress: String, targetLabel: String, initialDraft: String, stagedAttachments: List&lt;StagedImageAttachment&gt;, focusRequester: FocusRequester, isAgyDialect: Boolean, modeTag: String?, showSlashCenter: Boolean, onOpenSlashCenter: () -&gt; Unit, showKeys: Boolean, onToggleKeys: () -&gt; Unit, isSequenceBusy: Boolean, isAgentWorking: Boolean = false, hasQueuedPrompts: Boolean = false, onRunAgySlashCommand: (String, AgySlashModalKind?) -&gt; Unit, onSendAgyBtwQuestion: (String) -&gt; Unit, onUpdateDraft: (String) -&gt; Unit, onPickImages: () -&gt; Unit, onRemoveAttachment: (String) -&gt; Unit, onSubmitLine: (String) -&gt; Unit, onSubmitWithAttachments: (String, Boolean) -&gt; Unit, onEnqueuePrompt: (String, QueuedDispatchMode) -&gt; Unit, onSubmitEmpty: () -&gt; Unit )</ID>
+    <ID>CyclomaticComplexMethod:AgentWorkbenchPane.kt$@Composable private fun WorkbenchComposer( sessionAddress: String, targetLabel: String, initialDraft: String, draftRevision: Long, sendStatus: ComposerSendStatus, stagedAttachments: List&lt;StagedImageAttachment&gt;, focusRequester: FocusRequester, isAgyDialect: Boolean, modeTag: String?, showSlashCenter: Boolean, onOpenSlashCenter: () -&gt; Unit, showKeys: Boolean, onToggleKeys: () -&gt; Unit, isSequenceBusy: Boolean, isAgentWorking: Boolean = false, hasQueuedPrompts: Boolean = false, onRunAgySlashCommand: (String, AgySlashModalKind?) -&gt; Unit, onSendAgyBtwQuestion: (String) -&gt; Unit, onUpdateDraft: (String) -&gt; Unit, onClearSendError: () -&gt; Unit, onPickImages: () -&gt; Unit, onRemoveAttachment: (String) -&gt; Unit, onSubmitLine: (String) -&gt; Unit, onSubmitWithAttachments: (String, Boolean) -&gt; Unit, onEnqueuePrompt: (String, QueuedDispatchMode) -&gt; Unit, onSubmitEmpty: () -&gt; Unit )</ID>
     <ID>CyclomaticComplexMethod:AgentWorkbenchPane.kt$@OptIn(ExperimentalFoundationApi::class) @Composable private fun ReaderBlock( block: TerminalSemanticBlock, stateKey: String, isSequenceBusy: Boolean, stepOutputs: Map&lt;Int, String&gt; = emptyMap(), loadingSteps: Set&lt;Int&gt; = emptySet(), onLoadStepOutput: (Int) -&gt; Unit = {}, onSubmitAgyAskAnswer: (questionIndex: Int, selectedNumbers: Set&lt;Int&gt;, writeInText: String?) -&gt; Unit, onNavigateAgyAsk: (AskNavDirection, Int) -&gt; Unit, onCopy: (String) -&gt; Unit )</ID>
     <ID>CyclomaticComplexMethod:AgentWorkbenchPane.kt$@OptIn(ExperimentalFoundationApi::class) @Composable private fun ToolGroupCard( block: TerminalSemanticBlock.ToolGroupBlock, stateKey: String, stepOutputs: Map&lt;Int, String&gt; = emptyMap(), loadingSteps: Set&lt;Int&gt; = emptySet(), onLoadStepOutput: (Int) -&gt; Unit = {}, onCopy: (String) -&gt; Unit )</ID>
     <ID>CyclomaticComplexMethod:AgentWorkbenchPane.kt$@OptIn(ExperimentalFoundationApi::class) @Composable private fun WorkbenchContextNavStrip( showStreamToggle: Boolean, isRawMarkdownSupported: Boolean, isShowingRawMarkdown: Boolean, turns: List&lt;ConversationTurn&gt;, activeVisibleTurnIndex: Int, turnNumberOffset: Int, totalDisplayTurns: Int, collapsedTurnKeys: Set&lt;String&gt;, sessionId: String, activeModel: String?, lastError: String?, onCopy: (String) -&gt; Unit, onToggleStreamSource: () -&gt; Unit, onOpenTurnDirectory: () -&gt; Unit, onToggleCollapseOlder: () -&gt; Unit )</ID>
-    <ID>CyclomaticComplexMethod:AgentWorkbenchPane.kt$private fun sliceTurnResponseBlocks(responseBlocks: List&lt;TerminalSemanticBlock&gt;): List&lt;RenderedResponseSlice&gt;</ID>
+    <ID>CyclomaticComplexMethod:AgentWorkbenchPane.kt$internal fun sliceTurnResponseBlocks(responseBlocks: List&lt;TerminalSemanticBlock&gt;): List&lt;RenderedResponseSlice&gt;</ID>
     <ID>CyclomaticComplexMethod:AgyInteractiveAndSequenceTest.kt$AgyInteractiveAndSequenceTest$@Test(timeout = 15_000) fun multiSelectPlusWriteInSendsExactCheckboxDeltasThenUtf8AndSeparateEnter()</ID>
     <ID>CyclomaticComplexMethod:AgyInteractiveAndSequenceTest.kt$AgyInteractiveAndSequenceTest$@Test(timeout = 15_000) fun reconnectOnSameAskQuestionResumesIdempotentlyWithoutDoubleTogglingCheckedOption()</ID>
     <ID>CyclomaticComplexMethod:AgyInteractiveCards.kt$@Composable fun AgyAskCardComposable( card: AgyAskCardState, isBusy: Boolean, onSubmitAnswer: (questionIndex: Int, selectedNumbers: Set&lt;Int&gt;, writeInText: String?) -&gt; Unit, onNavigate: (AskNavDirection, Int) -&gt; Unit )</ID>
@@ -147,7 +149,8 @@
     <ID>CyclomaticComplexMethod:AnsiTerminalParser.kt$AnsiTerminalParser$private fun parseSemanticTuiString(text: String): AnnotatedString</ID>
     <ID>CyclomaticComplexMethod:AntigravityTranscriptSpec.kt$AntigravityTranscriptSpec$fun hasRealStepFailure(cleanedStep: String): Boolean</ID>
     <ID>CyclomaticComplexMethod:AntigravityTranscriptSpec.kt$AntigravityTranscriptSpec$fun isExpandedToolCallHead(line: String, indent: Int = line.indexOfFirst { it != ' ' }): Boolean</ID>
-    <ID>CyclomaticComplexMethod:AppUpdateManager.kt$AppUpdateManager$private fun downloadFromSingleUrl( initialUrl: String, expectedSizeBytes: Long, tempFile: File, onProgress: (Int) -&gt; Unit )</ID>
+    <ID>CyclomaticComplexMethod:AppUpdateManager.kt$AppUpdateManager$internal fun downloadFromSingleUrl( initialUrl: String, expectedSizeBytes: Long, expectedSha256: String? = null, tempFile: File, onProgress: (Int) -&gt; Unit, openConnection: (URL) -&gt; HttpURLConnection = { it.openConnection() as HttpURLConnection } )</ID>
+    <ID>CyclomaticComplexMethod:AppUpdateManager.kt$AppUpdateManager$internal fun fetchExpectedSha256( checksumsUrl: String, assetName: String, openConnection: (URL) -&gt; HttpURLConnection = { it.openConnection() as HttpURLConnection } ): String</ID>
     <ID>CyclomaticComplexMethod:AppUpdateManager.kt$AppUpdateManager$suspend fun downloadReleaseApk( context: Context, release: ReleaseUpdateInfo, onProgress: (Int) -&gt; Unit ): Result&lt;File&gt;</ID>
     <ID>CyclomaticComplexMethod:BtwRichContentParser.kt$BtwRichContentParser$fun parse(answerText: String): List&lt;BtwContentSegment&gt;</ID>
     <ID>CyclomaticComplexMethod:BtwRichContentParser.kt$BtwRichContentParser$private fun consumeAgyPipeTable(lines: List&lt;String&gt;, startIdx: Int): Pair&lt;BtwContentSegment.Table, Int&gt;</ID>
@@ -157,12 +160,14 @@
     <ID>CyclomaticComplexMethod:CodexTranscriptSpec.kt$CodexTranscriptSpec$fun detectUnfencedCodeBlockEnd(lines: List&lt;String&gt;, startIdx: Int, wrapThreshold: Int): Int?</ID>
     <ID>CyclomaticComplexMethod:CodexTranscriptSpec.kt$CodexTranscriptSpec$fun isTranscriptOverlayFooter(trimmed: String): Boolean</ID>
     <ID>CyclomaticComplexMethod:FleetInboxPane.kt$@Composable fun FleetInboxPane( nodes: List&lt;AgentTreeNode&gt;, allTerminals: List&lt;TerminalSummary&gt;, totalLiveCount: Int, connectionState: ConnectionState, hostLabel: String, activeTerminalAddress: String?, currentFilter: AgentStateWord?, acknowledgedDoneTurns: Map&lt;String, Int&gt;, dispatchedReceipts: Map&lt;String, DispatchedReceipt&gt;, terminalPreviews: Map&lt;String, String&gt; = emptyMap(), fleetDigests: Map&lt;String, FleetCardDigest&gt; = emptyMap(), onSelectFilter: (AgentStateWord?) -&gt; Unit, onRefresh: () -&gt; Unit, onOpenSettings: () -&gt; Unit, onOpenConnection: () -&gt; Unit, onCardClick: (TerminalSummary) -&gt; Unit, onWriteNextInstruction: (TerminalSummary) -&gt; Unit, onQuickDispatch: (TerminalSummary, String, Boolean) -&gt; Unit, onAcknowledgeDone: (TerminalSummary) -&gt; Unit, onConnectNow: () -&gt; Unit, onEnterDemoMode: () -&gt; Unit )</ID>
-    <ID>CyclomaticComplexMethod:HerdrAppScreen.kt$@Composable fun HerdrAppScreen(viewModel: HerdrMainViewModel)</ID>
+    <ID>CyclomaticComplexMethod:HerdrAppScreen.kt$@Composable private fun AgentWorkbenchPaneContainer( viewModel: HerdrMainViewModel )</ID>
     <ID>CyclomaticComplexMethod:HerdrAppScreen.kt$@Composable private fun ConnectionAndDiagnosticsPane( profile: ConnectionProfile, appSettings: HerdrAppSettings, connectionState: ConnectionState, zeroTierState: ZeroTierOverlayState, agentCount: Int, onUpdateProfile: ((ConnectionProfile) -&gt; ConnectionProfile) -&gt; Unit, onUpdateAppSettings: ((HerdrAppSettings) -&gt; HerdrAppSettings) -&gt; Unit, onApplyLanPreset: () -&gt; Unit, onApplyPreset: (Boolean) -&gt; Unit, onOpenSettings: () -&gt; Unit, onShowBanner: (String) -&gt; Unit, onConnect: () -&gt; Unit, onRefreshTerminals: () -&gt; Unit, onDisconnect: () -&gt; Unit, onJumpToAgents: () -&gt; Unit )</ID>
     <ID>CyclomaticComplexMethod:HerdrAppScreen.kt$@Composable private fun DefaultSettingsPane( profile: ConnectionProfile, appSettings: HerdrAppSettings, mobilePtyTargetCols: Int, zeroTierState: ZeroTierOverlayState, appUpdateState: AppUpdateState, onUpdateProfile: ((ConnectionProfile) -&gt; ConnectionProfile) -&gt; Unit, onUpdateAppSettings: ((HerdrAppSettings) -&gt; HerdrAppSettings) -&gt; Unit, onSetDefaultMobilePtyCols: (Int) -&gt; Unit, onImportZtIdentity: (String) -&gt; Unit, onExportZtIdentity: ((String) -&gt; Unit) -&gt; Unit, onImportCustomPlanet: (ByteArray, String) -&gt; Unit, onResetBuiltInPlanet: () -&gt; Unit, onCheckForUpdates: () -&gt; Unit, onDownloadAndInstallUpdate: () -&gt; Unit, onShowBanner: (String) -&gt; Unit )</ID>
     <ID>CyclomaticComplexMethod:HerdrAppScreen.kt$@Composable private fun DiagnosticsPipelineCard( connectionState: ConnectionState, onTrustFingerprint: (String) -&gt; Unit )</ID>
     <ID>CyclomaticComplexMethod:HerdrAppScreen.kt$@Composable private fun ThemeSelectorCard( currentPreset: HerdrThemePreset, currentTriad: HerdrThemeTriad, onSelectPreset: (HerdrThemePreset) -&gt; Unit, onUpdateTriad: (HerdrThemeTriad) -&gt; Unit )</ID>
-    <ID>CyclomaticComplexMethod:HerdrMainViewModel.kt$HerdrMainViewModel$fun initializeFromContext(context: Context, intent: Intent?)</ID>
+    <ID>CyclomaticComplexMethod:HerdrMainViewModel.kt$HerdrMainViewModel$fun sendTerminalSubmission(text: String, isAgentTui: Boolean, submitWithEnter: Boolean = true)</ID>
+    <ID>CyclomaticComplexMethod:HerdrMainViewModel.kt$HerdrMainViewModel$internal fun initializeFromContext( context: Context, launchExtras: LaunchIntentExtras?, allowDebugIntentOverrides: Boolean = BuildConfig.DEBUG, runUpdateCheck: Boolean = true )</ID>
+    <ID>CyclomaticComplexMethod:HerdrMainViewModel.kt$HerdrMainViewModel$private fun ensureKeepAliveMonitor()</ID>
     <ID>CyclomaticComplexMethod:HerdrMainViewModel.kt$HerdrMainViewModel$private fun maybeScheduleQueueDispatch(address: String, status: AgentStateWord, currentTurn: Int)</ID>
     <ID>CyclomaticComplexMethod:HerdrMainViewModel.kt$HerdrMainViewModel$private fun scheduleInitialTranscriptBackfill( address: String, sessionId: String, path: String )</ID>
     <ID>CyclomaticComplexMethod:HerdrMainViewModel.kt$HerdrMainViewModel$private fun syncKeepAliveNotification()</ID>
@@ -172,8 +177,9 @@
     <ID>CyclomaticComplexMethod:ImageUploadPreparer.kt$ImageUploadPreparer$suspend fun prepare(context: Context, uri: Uri): Result&lt;PreparedImageUpload&gt;</ID>
     <ID>CyclomaticComplexMethod:MarkdownDocumentComposable.kt$@OptIn(ExperimentalFoundationApi::class) @Composable internal fun InlineUnifiedDiffCard( diffText: String, fileLabel: String?, stateKey: String, onCopy: (String) -&gt; Unit )</ID>
     <ID>CyclomaticComplexMethod:MarkdownDocumentComposable.kt$CodeSyntaxHighlighter$fun highlight( code: String, language: String, palette: CodeHighlightPalette ): AnnotatedString</ID>
+    <ID>CyclomaticComplexMethod:MarkdownDocumentComposable.kt$internal fun buildRenderedUnifiedDiff( diffText: String, expanded: Boolean, palette: CodeHighlightPalette, gutterDefaultFg: Color ): RenderedUnifiedDiff</ID>
     <ID>CyclomaticComplexMethod:MarkdownDocumentComposable.kt$internal fun parseUnifiedDiffLines(diffText: String): List&lt;ParsedDiffLine&gt;</ID>
-    <ID>CyclomaticComplexMethod:MarkdownDocumentComposable.kt$private fun appendInlineMarkdown( builder: AnnotatedString.Builder, text: String, start: Int, end: Int, codeBg: Color, codeFg: Color, linkFg: Color, strikeFg: Color, depth: Int )</ID>
+    <ID>CyclomaticComplexMethod:MarkdownDocumentComposable.kt$private fun appendInlineMarkdown( builder: AnnotatedString.Builder, text: String, start: Int, end: Int, codeBg: Color, codeFg: Color, linkFg: Color, strikeFg: Color, depth: Int, onLinkClick: ((String) -&gt; Unit)? )</ID>
     <ID>CyclomaticComplexMethod:MarkdownDocumentComposable.kt$private fun findClosingSingleEmph(text: String, from: Int, limit: Int, delim: Char): Int</ID>
     <ID>CyclomaticComplexMethod:MarkdownDocumentComposable.kt$private fun parseMarkdownLink(text: String, openBracket: Int, limit: Int): ParsedInlineLink?</ID>
     <ID>CyclomaticComplexMethod:MarkdownRichModels.kt$MarkdownDocumentParser$fun extractPlainPreview(nodes: List&lt;MarkdownBlockNode&gt;, maxChars: Int = 220): String</ID>
@@ -221,7 +227,6 @@
     <ID>CyclomaticComplexMethod:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$private fun isCodexSpacedTableStart(idx: Int): Boolean</ID>
     <ID>CyclomaticComplexMethod:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$private fun isIndentedCodeIdx(idx: Int): Boolean</ID>
     <ID>CyclomaticComplexMethod:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$private fun isPromptBoundaryIdx(idx: Int): Boolean</ID>
-    <ID>CyclomaticComplexMethod:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$private fun isToolHead(line: String): Boolean</ID>
     <ID>CyclomaticComplexMethod:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$private fun mayContainBlockingPhrase(trimmed: String): Boolean</ID>
     <ID>CyclomaticComplexMethod:TerminalSequenceCoordinator.kt$TerminalSequenceCoordinator$suspend fun executeSuspending( address: String, label: String, operations: List&lt;SequenceOperation&gt; ): Result&lt;Unit&gt;</ID>
     <ID>CyclomaticComplexMethod:TranscriptSessionAssembler.kt$TranscriptSessionAssembler$fun fusePreassembledWithLiveWorkbench( rawBlocks: List&lt;TerminalSemanticBlock&gt;, rawTurns: List&lt;ConversationTurn&gt;, liveSnapshot: WorkbenchSnapshot, summary: TerminalSummary? ): WorkbenchSnapshot</ID>
@@ -231,9 +236,11 @@
     <ID>CyclomaticComplexMethod:TranscriptSessionAssembler.kt$TranscriptSessionAssembler$private fun buildTurnResponseBlocks( steps: List&lt;TranscriptRawEvent.AssistantStep&gt;, errorCallIds: Set&lt;String&gt;, isTurnRunning: Boolean ): List&lt;TerminalSemanticBlock&gt;</ID>
     <ID>CyclomaticComplexMethod:TranscriptSessionAssembler.kt$TranscriptSessionAssembler$private fun formatToolEntryTitle(tc: TranscriptToolCallSummary): String</ID>
     <ID>CyclomaticComplexMethod:TranscriptSessionAssembler.kt$TranscriptSessionAssembler$private fun promptsMatch(sidePrompt: String?, livePrompt: String): Boolean</ID>
-    <ID>DestructuringDeclarationWithTooManyEntries:FleetInboxPane.kt$val (urgentCount, readyCount, workingCount, quietCount) = remember(liveTerminals, acknowledgedDoneTurns) { var u = 0 var r = 0 var w = 0 var q = 0 for (t in liveTerminals) { when { isUrgent(t) -&gt; u++ isReadyDone(t) -&gt; r++ t.agentStatus == AgentStateWord.WORKING -&gt; w++ isQuiet(t) -&gt; q++ } } listOf(u, r, w, q) }</ID>
-    <ID>DestructuringDeclarationWithTooManyEntries:FleetInboxPane.kt$val (urgentNodes, readyNodes, workingNodes, quietNodes) = remember(nodes, acknowledgedDoneTurns) { val u = ArrayList&lt;AgentTreeNode&gt;() val r = ArrayList&lt;AgentTreeNode&gt;() val w = ArrayList&lt;AgentTreeNode&gt;() val q = ArrayList&lt;AgentTreeNode&gt;() for (node in nodes) { val s = node.summary when { isUrgent(s) -&gt; u.add(node) isReadyDone(s) -&gt; r.add(node) s.agentStatus == AgentStateWord.WORKING -&gt; w.add(node) isQuiet(s) -&gt; q.add(node) } } listOf(u, r, w, q) }</ID>
+    <ID>DestructuringDeclarationWithTooManyEntries:FleetInboxPane.kt$val (urgentNodes, readyNodes, workingNodes, quietNodes) = remember(nodes, acknowledgedDoneTurns) { val u = ArrayList&lt;AgentTreeNode&gt;() val r = ArrayList&lt;AgentTreeNode&gt;() val w = ArrayList&lt;AgentTreeNode&gt;() val q = ArrayList&lt;AgentTreeNode&gt;() for (node in nodes) { when (classifyFleetInboxBucket(node.summary, acknowledgedDoneTurns)) { FleetInboxBucket.URGENT -&gt; u.add(node) FleetInboxBucket.READY -&gt; r.add(node) FleetInboxBucket.WORKING -&gt; w.add(node) FleetInboxBucket.QUIET -&gt; q.add(node) } } listOf(u, r, w, q) }</ID>
     <ID>DestructuringDeclarationWithTooManyEntries:MarkdownDocumentComposable.kt$val (labelStart, labelEnd, rawUrl, linkEnd) = link</ID>
+    <ID>EmptyFunctionBlock:AppUpdateManagerTest.kt$AppUpdateManagerTest.FakeHttpURLConnection${}</ID>
+    <ID>EmptyFunctionBlock:HerdrMainViewModelSecurityTest.kt$HerdrMainViewModelSecurityTest.CountingConnectionController${}</ID>
+    <ID>EmptyFunctionBlock:HerdrSecretStoreTest.kt$HerdrSecretStoreTest.InMemorySharedPreferences${}</ID>
     <ID>ImplicitDefaultLocale:HerdrTheme.kt$String.format("#%02X%02X%02X", r, g, b)</ID>
     <ID>LargeClass:AgyInteractiveAndSequenceTest.kt$AgyInteractiveAndSequenceTest</ID>
     <ID>LargeClass:AgyInteractiveParser.kt$AgyInteractiveParser</ID>
@@ -244,13 +251,13 @@
     <ID>LargeClass:StructuredTerminalReader.kt$StructuredTerminalReader$BlockParser</ID>
     <ID>LargeClass:StructuredTerminalReaderTest.kt$StructuredTerminalReaderTest</ID>
     <ID>LargeClass:TranscriptSessionAssembler.kt$TranscriptSessionAssembler</ID>
-    <ID>LongMethod:AgentWorkbenchPane.kt$@Composable fun AgentWorkbenchPane( session: TerminalSession?, summary: TerminalSummary?, allLiveTerminals: List&lt;TerminalSummary&gt;, acknowledgedDoneTurns: Map&lt;String, Int&gt;, draftText: String, dispatchedReceipt: DispatchedReceipt?, stagedAttachments: List&lt;StagedImageAttachment&gt;, queuedPrompts: List&lt;QueuedPromptItem&gt; = emptyList(), requestInputFocusSignal: Long, sequenceStatus: SequenceExecutionStatus?, appSettings: HerdrAppSettings, savedDesktopDims: Map&lt;String, Pair&lt;Int, Int&gt;&gt;, mobilePtyTargetCols: Int, onNavigateBack: () -&gt; Unit, onSwitchTerminal: (TerminalSummary) -&gt; Unit, onUpdateDraft: (String) -&gt; Unit, onUploadImages: (List&lt;Uri&gt;) -&gt; Unit, onRemoveAttachment: (String) -&gt; Unit, onSendSubmission: (String, Boolean, Boolean) -&gt; Unit, onEnqueuePrompt: (String, Boolean, QueuedDispatchMode) -&gt; Unit = { _, _, _ -&gt; }, onSendQueuedPromptNow: (String) -&gt; Unit = {}, onEditQueuedPrompt: (String) -&gt; Unit = {}, onRemoveQueuedPrompt: (String) -&gt; Unit = {}, onMoveQueuedPromptToTop: (String) -&gt; Unit = {}, onSyncLiveAgentStatus: (AgentStateWord, Int) -&gt; Unit = { _, _ -&gt; }, onTakeoverPtyWidth: (Int) -&gt; Unit, onReleasePtyWidth: () -&gt; Unit, onSendLine: (String, Boolean) -&gt; Unit, onSendSpecialKey: (String) -&gt; Unit, onInterrupt: () -&gt; Unit, onCancelSequence: () -&gt; Unit, onSubmitAgyAskAnswer: (questionIndex: Int, selectedNumbers: Set&lt;Int&gt;, writeInText: String?) -&gt; Unit, onNavigateAgyAsk: (AskNavDirection, Int) -&gt; Unit, onCycleAgyModeTo: (AgyAgentMode) -&gt; Unit, onRunAgySlashCommand: (commandText: String, expectModal: AgySlashModalKind?) -&gt; Unit, onSelectAgyModalItem: (AgySlashModalKind, Int, Boolean, String?) -&gt; Unit, onStepAgyModalValue: (AgySlashModalKind, Int, Boolean, String?) -&gt; Unit, onSwitchAgyModalTab: (AgySlashModalKind, Boolean) -&gt; Unit, onFilterAgyModal: (AgySlashModalKind, String) -&gt; Unit, onSendAgyModalKey: (AgySlashModalKind, String, Boolean) -&gt; Unit, onCloseAgyModal: () -&gt; Unit, onSendAgyBtwQuestion: (String) -&gt; Unit, onDismissAgyBtw: () -&gt; Unit, onToggleAgyBtwExpand: () -&gt; Unit, btwHistory: List&lt;AgyBtwTurn&gt; = emptyList(), isViewingBtwHistory: Boolean = false, onSyncLiveBtwCard: (AgyBtwCardState?) -&gt; Unit = {}, onOpenBtwHistory: () -&gt; Unit = {}, cachedReaderBlocks: List&lt;TerminalSemanticBlock&gt; = emptyList(), onUpdateCachedReaderBlocks: (List&lt;TerminalSemanticBlock&gt;) -&gt; Unit = {}, transcriptState: TerminalTranscriptUiState? = null, onRequestTranscriptSync: (TerminalDialect, Boolean) -&gt; Unit = { _, _ -&gt; }, onLoadEarlierTranscript: () -&gt; Unit = {}, onLoadTranscriptStepOutput: (Int) -&gt; Unit = {}, onPickTerminal: () -&gt; Unit )</ID>
+    <ID>LongMethod:AgentWorkbenchPane.kt$@Composable fun AgentWorkbenchPane( session: TerminalSession?, summary: TerminalSummary?, allLiveTerminals: List&lt;TerminalSummary&gt;, acknowledgedDoneTurns: Map&lt;String, Int&gt;, draftText: String, draftRevision: Long = 0L, composerSendStatus: ComposerSendStatus = ComposerSendStatus.Idle, dispatchedReceipt: DispatchedReceipt?, stagedAttachments: List&lt;StagedImageAttachment&gt;, queuedPrompts: List&lt;QueuedPromptItem&gt; = emptyList(), requestInputFocusSignal: Long, sequenceStatus: SequenceExecutionStatus?, appSettings: HerdrAppSettings, savedDesktopDims: Map&lt;String, Pair&lt;Int, Int&gt;&gt;, mobilePtyTargetCols: Int, onNavigateBack: () -&gt; Unit, onSwitchTerminal: (TerminalSummary) -&gt; Unit, onUpdateDraft: (String) -&gt; Unit, onClearComposerSendError: () -&gt; Unit = {}, onUploadImages: (List&lt;Uri&gt;) -&gt; Unit, onRemoveAttachment: (String) -&gt; Unit, onSendSubmission: (String, Boolean, Boolean) -&gt; Unit, onEnqueuePrompt: (String, Boolean, QueuedDispatchMode) -&gt; Unit = { _, _, _ -&gt; }, onSendQueuedPromptNow: (String) -&gt; Unit = {}, onEditQueuedPrompt: (String) -&gt; Unit = {}, onRemoveQueuedPrompt: (String) -&gt; Unit = {}, onMoveQueuedPromptToTop: (String) -&gt; Unit = {}, onSyncLiveAgentStatus: (AgentStateWord, Int) -&gt; Unit = { _, _ -&gt; }, onTakeoverPtyWidth: (Int) -&gt; Unit, onReleasePtyWidth: () -&gt; Unit, onSendLine: (String, Boolean) -&gt; Unit, onSendSpecialKey: (String) -&gt; Unit, onInterrupt: () -&gt; Unit, onCancelSequence: () -&gt; Unit, onSubmitAgyAskAnswer: (questionIndex: Int, selectedNumbers: Set&lt;Int&gt;, writeInText: String?) -&gt; Unit, onNavigateAgyAsk: (AskNavDirection, Int) -&gt; Unit, onCycleAgyModeTo: (AgyAgentMode) -&gt; Unit, onRunAgySlashCommand: (commandText: String, expectModal: AgySlashModalKind?) -&gt; Unit, onSelectAgyModalItem: (AgySlashModalKind, Int, Boolean, String?) -&gt; Unit, onStepAgyModalValue: (AgySlashModalKind, Int, Boolean, String?) -&gt; Unit, onSwitchAgyModalTab: (AgySlashModalKind, Boolean) -&gt; Unit, onFilterAgyModal: (AgySlashModalKind, String) -&gt; Unit, onSendAgyModalKey: (AgySlashModalKind, String, Boolean) -&gt; Unit, onCloseAgyModal: () -&gt; Unit, onSendAgyBtwQuestion: (String) -&gt; Unit, onDismissAgyBtw: () -&gt; Unit, onToggleAgyBtwExpand: () -&gt; Unit, btwHistory: List&lt;AgyBtwTurn&gt; = emptyList(), isViewingBtwHistory: Boolean = false, onSyncLiveBtwCard: (AgyBtwCardState?) -&gt; Unit = {}, onOpenBtwHistory: () -&gt; Unit = {}, cachedReaderBlocks: List&lt;TerminalSemanticBlock&gt; = emptyList(), onUpdateCachedReaderBlocks: (List&lt;TerminalSemanticBlock&gt;) -&gt; Unit = {}, transcriptState: TerminalTranscriptUiState? = null, onRequestTranscriptSync: (TerminalDialect, Boolean) -&gt; Unit = { _, _ -&gt; }, onLoadEarlierTranscript: () -&gt; Unit = {}, onLoadTranscriptStepOutput: (Int) -&gt; Unit = {}, onPickTerminal: () -&gt; Unit )</ID>
     <ID>LongMethod:AgentWorkbenchPane.kt$@Composable private fun LiveWorkingActivityCard( activity: LiveWorkingActivity, startedAtMs: Long, expandLabel: String, onExpand: () -&gt; Unit )</ID>
     <ID>LongMethod:AgentWorkbenchPane.kt$@Composable private fun QueuedPromptsTray( items: List&lt;QueuedPromptItem&gt;, liveStatus: AgentStateWord, onSendNow: (String) -&gt; Unit, onEdit: (String) -&gt; Unit, onMoveToTop: (String) -&gt; Unit, onRemove: (String) -&gt; Unit )</ID>
     <ID>LongMethod:AgentWorkbenchPane.kt$@Composable private fun TerminalQuickSwitcherSheet( visible: Boolean, terminals: List&lt;TerminalSummary&gt;, currentAddress: String, acknowledgedDoneTurns: Map&lt;String, Int&gt;, onSelectTerminal: (TerminalSummary) -&gt; Unit, onDismiss: () -&gt; Unit )</ID>
     <ID>LongMethod:AgentWorkbenchPane.kt$@Composable private fun TurnDirectorySheet( visible: Boolean, turns: List&lt;ConversationTurn&gt;, activeTurnIndex: Int, turnNumberOffset: Int, totalDisplayTurns: Int, collapsedTurnKeys: Set&lt;String&gt;, hasLoadEarlier: Boolean, isLoadingEarlier: Boolean, onLoadEarlier: () -&gt; Unit, onJumpToTurn: (ConversationTurn) -&gt; Unit, onToggleCollapseOlder: () -&gt; Unit, onDismiss: () -&gt; Unit )</ID>
     <ID>LongMethod:AgentWorkbenchPane.kt$@Composable private fun TurnSummaryCard( turn: ConversationTurn, displayTurnNumber: Int, onExpand: () -&gt; Unit )</ID>
-    <ID>LongMethod:AgentWorkbenchPane.kt$@Composable private fun WorkbenchComposer( sessionAddress: String, targetLabel: String, initialDraft: String, stagedAttachments: List&lt;StagedImageAttachment&gt;, focusRequester: FocusRequester, isAgyDialect: Boolean, modeTag: String?, showSlashCenter: Boolean, onOpenSlashCenter: () -&gt; Unit, showKeys: Boolean, onToggleKeys: () -&gt; Unit, isSequenceBusy: Boolean, isAgentWorking: Boolean = false, hasQueuedPrompts: Boolean = false, onRunAgySlashCommand: (String, AgySlashModalKind?) -&gt; Unit, onSendAgyBtwQuestion: (String) -&gt; Unit, onUpdateDraft: (String) -&gt; Unit, onPickImages: () -&gt; Unit, onRemoveAttachment: (String) -&gt; Unit, onSubmitLine: (String) -&gt; Unit, onSubmitWithAttachments: (String, Boolean) -&gt; Unit, onEnqueuePrompt: (String, QueuedDispatchMode) -&gt; Unit, onSubmitEmpty: () -&gt; Unit )</ID>
+    <ID>LongMethod:AgentWorkbenchPane.kt$@Composable private fun WorkbenchComposer( sessionAddress: String, targetLabel: String, initialDraft: String, draftRevision: Long, sendStatus: ComposerSendStatus, stagedAttachments: List&lt;StagedImageAttachment&gt;, focusRequester: FocusRequester, isAgyDialect: Boolean, modeTag: String?, showSlashCenter: Boolean, onOpenSlashCenter: () -&gt; Unit, showKeys: Boolean, onToggleKeys: () -&gt; Unit, isSequenceBusy: Boolean, isAgentWorking: Boolean = false, hasQueuedPrompts: Boolean = false, onRunAgySlashCommand: (String, AgySlashModalKind?) -&gt; Unit, onSendAgyBtwQuestion: (String) -&gt; Unit, onUpdateDraft: (String) -&gt; Unit, onClearSendError: () -&gt; Unit, onPickImages: () -&gt; Unit, onRemoveAttachment: (String) -&gt; Unit, onSubmitLine: (String) -&gt; Unit, onSubmitWithAttachments: (String, Boolean) -&gt; Unit, onEnqueuePrompt: (String, QueuedDispatchMode) -&gt; Unit, onSubmitEmpty: () -&gt; Unit )</ID>
     <ID>LongMethod:AgentWorkbenchPane.kt$@OptIn(ExperimentalFoundationApi::class) @Composable private fun ReaderBlock( block: TerminalSemanticBlock, stateKey: String, isSequenceBusy: Boolean, stepOutputs: Map&lt;Int, String&gt; = emptyMap(), loadingSteps: Set&lt;Int&gt; = emptySet(), onLoadStepOutput: (Int) -&gt; Unit = {}, onSubmitAgyAskAnswer: (questionIndex: Int, selectedNumbers: Set&lt;Int&gt;, writeInText: String?) -&gt; Unit, onNavigateAgyAsk: (AskNavDirection, Int) -&gt; Unit, onCopy: (String) -&gt; Unit )</ID>
     <ID>LongMethod:AgentWorkbenchPane.kt$@OptIn(ExperimentalFoundationApi::class) @Composable private fun ThoughtPillCard( block: TerminalSemanticBlock.ToolGroupBlock, stateKey: String, onCopy: (String) -&gt; Unit )</ID>
     <ID>LongMethod:AgentWorkbenchPane.kt$@OptIn(ExperimentalFoundationApi::class) @Composable private fun ToolGroupCard( block: TerminalSemanticBlock.ToolGroupBlock, stateKey: String, stepOutputs: Map&lt;Int, String&gt; = emptyMap(), loadingSteps: Set&lt;Int&gt; = emptySet(), onLoadStepOutput: (Int) -&gt; Unit = {}, onCopy: (String) -&gt; Unit )</ID>
@@ -279,7 +286,7 @@
     <ID>LongMethod:AgySequencePlanner.kt$AgySequencePlanner$private fun planSubmitAskAnswer( op: SequenceOperation.SubmitAskAnswer, state: AgyTerminalState ): SequenceStepInstruction</ID>
     <ID>LongMethod:AnsiTerminalParser.kt$AnsiTerminalParser$private fun parseAnsiSgrString(normalized: String): AnnotatedString</ID>
     <ID>LongMethod:AnsiTerminalParser.kt$AnsiTerminalParser$private fun parseSemanticTuiString(text: String): AnnotatedString</ID>
-    <ID>LongMethod:AppUpdateManager.kt$AppUpdateManager$private fun downloadFromSingleUrl( initialUrl: String, expectedSizeBytes: Long, tempFile: File, onProgress: (Int) -&gt; Unit )</ID>
+    <ID>LongMethod:AppUpdateManager.kt$AppUpdateManager$internal fun downloadFromSingleUrl( initialUrl: String, expectedSizeBytes: Long, expectedSha256: String? = null, tempFile: File, onProgress: (Int) -&gt; Unit, openConnection: (URL) -&gt; HttpURLConnection = { it.openConnection() as HttpURLConnection } )</ID>
     <ID>LongMethod:BtwRichContentParser.kt$BtwRichContentParser$fun parse(answerText: String): List&lt;BtwContentSegment&gt;</ID>
     <ID>LongMethod:BtwRichContentParser.kt$BtwRichContentParser$private fun consumeAgyPipeTable(lines: List&lt;String&gt;, startIdx: Int): Pair&lt;BtwContentSegment.Table, Int&gt;</ID>
     <ID>LongMethod:BtwRichContentParser.kt$BtwRichContentParser$private fun consumeBoxTable(lines: List&lt;String&gt;, startIdx: Int): Pair&lt;BtwContentSegment, Int&gt;</ID>
@@ -287,14 +294,18 @@
     <ID>LongMethod:CodexTranscriptSpec.kt$CodexTranscriptSpec$fun detectUnfencedCodeBlockEnd(lines: List&lt;String&gt;, startIdx: Int, wrapThreshold: Int): Int?</ID>
     <ID>LongMethod:FleetInboxPane.kt$@Composable fun FleetInboxPane( nodes: List&lt;AgentTreeNode&gt;, allTerminals: List&lt;TerminalSummary&gt;, totalLiveCount: Int, connectionState: ConnectionState, hostLabel: String, activeTerminalAddress: String?, currentFilter: AgentStateWord?, acknowledgedDoneTurns: Map&lt;String, Int&gt;, dispatchedReceipts: Map&lt;String, DispatchedReceipt&gt;, terminalPreviews: Map&lt;String, String&gt; = emptyMap(), fleetDigests: Map&lt;String, FleetCardDigest&gt; = emptyMap(), onSelectFilter: (AgentStateWord?) -&gt; Unit, onRefresh: () -&gt; Unit, onOpenSettings: () -&gt; Unit, onOpenConnection: () -&gt; Unit, onCardClick: (TerminalSummary) -&gt; Unit, onWriteNextInstruction: (TerminalSummary) -&gt; Unit, onQuickDispatch: (TerminalSummary, String, Boolean) -&gt; Unit, onAcknowledgeDone: (TerminalSummary) -&gt; Unit, onConnectNow: () -&gt; Unit, onEnterDemoMode: () -&gt; Unit )</ID>
     <ID>LongMethod:FleetInboxPane.kt$@Composable private fun AgentActionCard( item: TerminalSummary, rawPreview: String?, precomputedHeadline: String? = null, acknowledged: Boolean, children: List&lt;TerminalSummary&gt;, isAttached: Boolean, receipt: DispatchedReceipt?, onOpen: () -&gt; Unit, onSelectChild: (TerminalSummary) -&gt; Unit, trailing: (@Composable () -&gt; Unit)? = null, actions: @Composable () -&gt; Unit )</ID>
-    <ID>LongMethod:HerdrAppScreen.kt$@Composable fun HerdrAppScreen(viewModel: HerdrMainViewModel)</ID>
+    <ID>LongMethod:HerdrAppScreen.kt$@Composable private fun AgentWorkbenchPaneContainer( viewModel: HerdrMainViewModel )</ID>
     <ID>LongMethod:HerdrAppScreen.kt$@Composable private fun ConnectionAndDiagnosticsPane( profile: ConnectionProfile, appSettings: HerdrAppSettings, connectionState: ConnectionState, zeroTierState: ZeroTierOverlayState, agentCount: Int, onUpdateProfile: ((ConnectionProfile) -&gt; ConnectionProfile) -&gt; Unit, onUpdateAppSettings: ((HerdrAppSettings) -&gt; HerdrAppSettings) -&gt; Unit, onApplyLanPreset: () -&gt; Unit, onApplyPreset: (Boolean) -&gt; Unit, onOpenSettings: () -&gt; Unit, onShowBanner: (String) -&gt; Unit, onConnect: () -&gt; Unit, onRefreshTerminals: () -&gt; Unit, onDisconnect: () -&gt; Unit, onJumpToAgents: () -&gt; Unit )</ID>
     <ID>LongMethod:HerdrAppScreen.kt$@Composable private fun DefaultSettingsPane( profile: ConnectionProfile, appSettings: HerdrAppSettings, mobilePtyTargetCols: Int, zeroTierState: ZeroTierOverlayState, appUpdateState: AppUpdateState, onUpdateProfile: ((ConnectionProfile) -&gt; ConnectionProfile) -&gt; Unit, onUpdateAppSettings: ((HerdrAppSettings) -&gt; HerdrAppSettings) -&gt; Unit, onSetDefaultMobilePtyCols: (Int) -&gt; Unit, onImportZtIdentity: (String) -&gt; Unit, onExportZtIdentity: ((String) -&gt; Unit) -&gt; Unit, onImportCustomPlanet: (ByteArray, String) -&gt; Unit, onResetBuiltInPlanet: () -&gt; Unit, onCheckForUpdates: () -&gt; Unit, onDownloadAndInstallUpdate: () -&gt; Unit, onShowBanner: (String) -&gt; Unit )</ID>
     <ID>LongMethod:HerdrAppScreen.kt$@Composable private fun DiagnosticsPipelineCard( connectionState: ConnectionState, onTrustFingerprint: (String) -&gt; Unit )</ID>
+    <ID>LongMethod:HerdrAppScreen.kt$@Composable private fun TacticalInputField( label: String?, value: String, onValueChange: (String) -&gt; Unit, placeholder: String, modifier: Modifier = Modifier, singleLine: Boolean = true, minLines: Int = 1, maxLines: Int = if (singleLine) 1 else 5, keyboardType: KeyboardType = KeyboardType.Text, errorMessage: String? = null, imeAction: ImeAction = ImeAction.Default, keyboardActions: KeyboardActions = KeyboardActions.Default, onFocusChanged: ((Boolean) -&gt; Unit)? = null )</ID>
     <ID>LongMethod:HerdrAppScreen.kt$@Composable private fun ThemeSelectorCard( currentPreset: HerdrThemePreset, currentTriad: HerdrThemeTriad, onSelectPreset: (HerdrThemePreset) -&gt; Unit, onUpdateTriad: (HerdrThemeTriad) -&gt; Unit )</ID>
-    <ID>LongMethod:HerdrMainViewModel.kt$HerdrMainViewModel$fun initializeFromContext(context: Context, intent: Intent?)</ID>
+    <ID>LongMethod:HerdrMainViewModel.kt$HerdrMainViewModel$fun quickDispatchToTerminal( summary: TerminalSummary, payload: String, isSpecialKey: Boolean = false )</ID>
+    <ID>LongMethod:HerdrMainViewModel.kt$HerdrMainViewModel$fun sendTerminalSubmission(text: String, isAgentTui: Boolean, submitWithEnter: Boolean = true)</ID>
     <ID>LongMethod:HerdrMainViewModel.kt$HerdrMainViewModel$fun uploadImagesToActiveTerminal(context: Context, uris: List&lt;android.net.Uri&gt;)</ID>
+    <ID>LongMethod:HerdrMainViewModel.kt$HerdrMainViewModel$internal fun initializeFromContext( context: Context, launchExtras: LaunchIntentExtras?, allowDebugIntentOverrides: Boolean = BuildConfig.DEBUG, runUpdateCheck: Boolean = true )</ID>
     <ID>LongMethod:HerdrMainViewModel.kt$HerdrMainViewModel$private fun dispatchQueuedItem(address: String, item: QueuedPromptItem, isSteer: Boolean)</ID>
+    <ID>LongMethod:HerdrMainViewModel.kt$HerdrMainViewModel$private fun maybeScheduleQueueDispatch(address: String, status: AgentStateWord, currentTurn: Int)</ID>
     <ID>LongMethod:HerdrMainViewModel.kt$HerdrMainViewModel$private fun scheduleInitialTranscriptBackfill( address: String, sessionId: String, path: String )</ID>
     <ID>LongMethod:HerdrMainViewModel.kt$HerdrMainViewModel$private fun syncKeepAliveNotification()</ID>
     <ID>LongMethod:HerdrMainViewModel.kt$HerdrMainViewModel$private fun triggerBackgroundAutoReconnect()</ID>
@@ -306,8 +317,9 @@
     <ID>LongMethod:MarkdownDocumentComposable.kt$@Composable private fun ListNodeView( node: MarkdownBlockNode.ListBlock, rawMarkdown: String, onCopy: (String) -&gt; Unit )</ID>
     <ID>LongMethod:MarkdownDocumentComposable.kt$@OptIn(ExperimentalFoundationApi::class) @Composable internal fun InlineUnifiedDiffCard( diffText: String, fileLabel: String?, stateKey: String, onCopy: (String) -&gt; Unit )</ID>
     <ID>LongMethod:MarkdownDocumentComposable.kt$CodeSyntaxHighlighter$fun highlight( code: String, language: String, palette: CodeHighlightPalette ): AnnotatedString</ID>
+    <ID>LongMethod:MarkdownDocumentComposable.kt$internal fun buildRenderedUnifiedDiff( diffText: String, expanded: Boolean, palette: CodeHighlightPalette, gutterDefaultFg: Color ): RenderedUnifiedDiff</ID>
     <ID>LongMethod:MarkdownDocumentComposable.kt$internal fun parseUnifiedDiffLines(diffText: String): List&lt;ParsedDiffLine&gt;</ID>
-    <ID>LongMethod:MarkdownDocumentComposable.kt$private fun appendInlineMarkdown( builder: AnnotatedString.Builder, text: String, start: Int, end: Int, codeBg: Color, codeFg: Color, linkFg: Color, strikeFg: Color, depth: Int )</ID>
+    <ID>LongMethod:MarkdownDocumentComposable.kt$private fun appendInlineMarkdown( builder: AnnotatedString.Builder, text: String, start: Int, end: Int, codeBg: Color, codeFg: Color, linkFg: Color, strikeFg: Color, depth: Int, onLinkClick: ((String) -&gt; Unit)? )</ID>
     <ID>LongMethod:MarkdownRichModels.kt$MarkdownDocumentParser$fun parse(rawMarkdown: String): List&lt;MarkdownBlockNode&gt;</ID>
     <ID>LongMethod:StructuredTerminalReader.kt$StructuredTerminalReader$fun analyzeWorkbench( rawScreen: String?, summary: TerminalSummary? = null, cachedBlocks: List&lt;TerminalSemanticBlock&gt; = emptyList() ): WorkbenchSnapshot</ID>
     <ID>LongMethod:StructuredTerminalReader.kt$StructuredTerminalReader$fun buildTurn( idx: Int, prompt: TerminalSemanticBlock.UserPromptBlock?, body: List&lt;TerminalSemanticBlock&gt;, isLatestTurn: Boolean ): ConversationTurn</ID>
@@ -350,29 +362,39 @@
     <ID>LongMethod:TranscriptSessionAssemblerTest.kt$TranscriptSessionAssemblerTest$@Test fun fuseWithLiveWorkbenchKeepsRawMarkdownHistoryWhileAppendingInflightScreenTurnAndAskCard()</ID>
     <ID>LongParameterList:AgentWorkbenchPane.kt$( block: TerminalSemanticBlock, stateKey: String, isSequenceBusy: Boolean, stepOutputs: Map&lt;Int, String&gt; = emptyMap(), loadingSteps: Set&lt;Int&gt; = emptySet(), onLoadStepOutput: (Int) -&gt; Unit = {}, onSubmitAgyAskAnswer: (questionIndex: Int, selectedNumbers: Set&lt;Int&gt;, writeInText: String?) -&gt; Unit, onNavigateAgyAsk: (AskNavDirection, Int) -&gt; Unit, onCopy: (String) -&gt; Unit )</ID>
     <ID>LongParameterList:AgentWorkbenchPane.kt$( block: TerminalSemanticBlock.ToolGroupBlock, stateKey: String, stepOutputs: Map&lt;Int, String&gt; = emptyMap(), loadingSteps: Set&lt;Int&gt; = emptySet(), onLoadStepOutput: (Int) -&gt; Unit = {}, onCopy: (String) -&gt; Unit )</ID>
+    <ID>LongParameterList:AgentWorkbenchPane.kt$( hasCwdHeader: Boolean, hasLoadEarlierBanner: Boolean, hasSessionHeader: Boolean, turns: List&lt;ConversationTurn&gt;, slicedByTurnKey: Map&lt;String, List&lt;RenderedResponseSlice&gt;&gt;, collapsedTurnKeys: Set&lt;String&gt;, hasLiveWorkingActivity: Boolean, hasPendingReceiptItem: Boolean, queuedPromptCount: Int )</ID>
     <ID>LongParameterList:AgentWorkbenchPane.kt$( items: List&lt;QueuedPromptItem&gt;, liveStatus: AgentStateWord, onSendNow: (String) -&gt; Unit, onEdit: (String) -&gt; Unit, onMoveToTop: (String) -&gt; Unit, onRemove: (String) -&gt; Unit )</ID>
-    <ID>LongParameterList:AgentWorkbenchPane.kt$( session: TerminalSession?, summary: TerminalSummary?, allLiveTerminals: List&lt;TerminalSummary&gt;, acknowledgedDoneTurns: Map&lt;String, Int&gt;, draftText: String, dispatchedReceipt: DispatchedReceipt?, stagedAttachments: List&lt;StagedImageAttachment&gt;, queuedPrompts: List&lt;QueuedPromptItem&gt; = emptyList(), requestInputFocusSignal: Long, sequenceStatus: SequenceExecutionStatus?, appSettings: HerdrAppSettings, savedDesktopDims: Map&lt;String, Pair&lt;Int, Int&gt;&gt;, mobilePtyTargetCols: Int, onNavigateBack: () -&gt; Unit, onSwitchTerminal: (TerminalSummary) -&gt; Unit, onUpdateDraft: (String) -&gt; Unit, onUploadImages: (List&lt;Uri&gt;) -&gt; Unit, onRemoveAttachment: (String) -&gt; Unit, onSendSubmission: (String, Boolean, Boolean) -&gt; Unit, onEnqueuePrompt: (String, Boolean, QueuedDispatchMode) -&gt; Unit = { _, _, _ -&gt; }, onSendQueuedPromptNow: (String) -&gt; Unit = {}, onEditQueuedPrompt: (String) -&gt; Unit = {}, onRemoveQueuedPrompt: (String) -&gt; Unit = {}, onMoveQueuedPromptToTop: (String) -&gt; Unit = {}, onSyncLiveAgentStatus: (AgentStateWord, Int) -&gt; Unit = { _, _ -&gt; }, onTakeoverPtyWidth: (Int) -&gt; Unit, onReleasePtyWidth: () -&gt; Unit, onSendLine: (String, Boolean) -&gt; Unit, onSendSpecialKey: (String) -&gt; Unit, onInterrupt: () -&gt; Unit, onCancelSequence: () -&gt; Unit, onSubmitAgyAskAnswer: (questionIndex: Int, selectedNumbers: Set&lt;Int&gt;, writeInText: String?) -&gt; Unit, onNavigateAgyAsk: (AskNavDirection, Int) -&gt; Unit, onCycleAgyModeTo: (AgyAgentMode) -&gt; Unit, onRunAgySlashCommand: (commandText: String, expectModal: AgySlashModalKind?) -&gt; Unit, onSelectAgyModalItem: (AgySlashModalKind, Int, Boolean, String?) -&gt; Unit, onStepAgyModalValue: (AgySlashModalKind, Int, Boolean, String?) -&gt; Unit, onSwitchAgyModalTab: (AgySlashModalKind, Boolean) -&gt; Unit, onFilterAgyModal: (AgySlashModalKind, String) -&gt; Unit, onSendAgyModalKey: (AgySlashModalKind, String, Boolean) -&gt; Unit, onCloseAgyModal: () -&gt; Unit, onSendAgyBtwQuestion: (String) -&gt; Unit, onDismissAgyBtw: () -&gt; Unit, onToggleAgyBtwExpand: () -&gt; Unit, btwHistory: List&lt;AgyBtwTurn&gt; = emptyList(), isViewingBtwHistory: Boolean = false, onSyncLiveBtwCard: (AgyBtwCardState?) -&gt; Unit = {}, onOpenBtwHistory: () -&gt; Unit = {}, cachedReaderBlocks: List&lt;TerminalSemanticBlock&gt; = emptyList(), onUpdateCachedReaderBlocks: (List&lt;TerminalSemanticBlock&gt;) -&gt; Unit = {}, transcriptState: TerminalTranscriptUiState? = null, onRequestTranscriptSync: (TerminalDialect, Boolean) -&gt; Unit = { _, _ -&gt; }, onLoadEarlierTranscript: () -&gt; Unit = {}, onLoadTranscriptStepOutput: (Int) -&gt; Unit = {}, onPickTerminal: () -&gt; Unit )</ID>
-    <ID>LongParameterList:AgentWorkbenchPane.kt$( sessionAddress: String, targetLabel: String, initialDraft: String, stagedAttachments: List&lt;StagedImageAttachment&gt;, focusRequester: FocusRequester, isAgyDialect: Boolean, modeTag: String?, showSlashCenter: Boolean, onOpenSlashCenter: () -&gt; Unit, showKeys: Boolean, onToggleKeys: () -&gt; Unit, isSequenceBusy: Boolean, isAgentWorking: Boolean = false, hasQueuedPrompts: Boolean = false, onRunAgySlashCommand: (String, AgySlashModalKind?) -&gt; Unit, onSendAgyBtwQuestion: (String) -&gt; Unit, onUpdateDraft: (String) -&gt; Unit, onPickImages: () -&gt; Unit, onRemoveAttachment: (String) -&gt; Unit, onSubmitLine: (String) -&gt; Unit, onSubmitWithAttachments: (String, Boolean) -&gt; Unit, onEnqueuePrompt: (String, QueuedDispatchMode) -&gt; Unit, onSubmitEmpty: () -&gt; Unit )</ID>
+    <ID>LongParameterList:AgentWorkbenchPane.kt$( session: TerminalSession?, summary: TerminalSummary?, allLiveTerminals: List&lt;TerminalSummary&gt;, acknowledgedDoneTurns: Map&lt;String, Int&gt;, draftText: String, draftRevision: Long = 0L, composerSendStatus: ComposerSendStatus = ComposerSendStatus.Idle, dispatchedReceipt: DispatchedReceipt?, stagedAttachments: List&lt;StagedImageAttachment&gt;, queuedPrompts: List&lt;QueuedPromptItem&gt; = emptyList(), requestInputFocusSignal: Long, sequenceStatus: SequenceExecutionStatus?, appSettings: HerdrAppSettings, savedDesktopDims: Map&lt;String, Pair&lt;Int, Int&gt;&gt;, mobilePtyTargetCols: Int, onNavigateBack: () -&gt; Unit, onSwitchTerminal: (TerminalSummary) -&gt; Unit, onUpdateDraft: (String) -&gt; Unit, onClearComposerSendError: () -&gt; Unit = {}, onUploadImages: (List&lt;Uri&gt;) -&gt; Unit, onRemoveAttachment: (String) -&gt; Unit, onSendSubmission: (String, Boolean, Boolean) -&gt; Unit, onEnqueuePrompt: (String, Boolean, QueuedDispatchMode) -&gt; Unit = { _, _, _ -&gt; }, onSendQueuedPromptNow: (String) -&gt; Unit = {}, onEditQueuedPrompt: (String) -&gt; Unit = {}, onRemoveQueuedPrompt: (String) -&gt; Unit = {}, onMoveQueuedPromptToTop: (String) -&gt; Unit = {}, onSyncLiveAgentStatus: (AgentStateWord, Int) -&gt; Unit = { _, _ -&gt; }, onTakeoverPtyWidth: (Int) -&gt; Unit, onReleasePtyWidth: () -&gt; Unit, onSendLine: (String, Boolean) -&gt; Unit, onSendSpecialKey: (String) -&gt; Unit, onInterrupt: () -&gt; Unit, onCancelSequence: () -&gt; Unit, onSubmitAgyAskAnswer: (questionIndex: Int, selectedNumbers: Set&lt;Int&gt;, writeInText: String?) -&gt; Unit, onNavigateAgyAsk: (AskNavDirection, Int) -&gt; Unit, onCycleAgyModeTo: (AgyAgentMode) -&gt; Unit, onRunAgySlashCommand: (commandText: String, expectModal: AgySlashModalKind?) -&gt; Unit, onSelectAgyModalItem: (AgySlashModalKind, Int, Boolean, String?) -&gt; Unit, onStepAgyModalValue: (AgySlashModalKind, Int, Boolean, String?) -&gt; Unit, onSwitchAgyModalTab: (AgySlashModalKind, Boolean) -&gt; Unit, onFilterAgyModal: (AgySlashModalKind, String) -&gt; Unit, onSendAgyModalKey: (AgySlashModalKind, String, Boolean) -&gt; Unit, onCloseAgyModal: () -&gt; Unit, onSendAgyBtwQuestion: (String) -&gt; Unit, onDismissAgyBtw: () -&gt; Unit, onToggleAgyBtwExpand: () -&gt; Unit, btwHistory: List&lt;AgyBtwTurn&gt; = emptyList(), isViewingBtwHistory: Boolean = false, onSyncLiveBtwCard: (AgyBtwCardState?) -&gt; Unit = {}, onOpenBtwHistory: () -&gt; Unit = {}, cachedReaderBlocks: List&lt;TerminalSemanticBlock&gt; = emptyList(), onUpdateCachedReaderBlocks: (List&lt;TerminalSemanticBlock&gt;) -&gt; Unit = {}, transcriptState: TerminalTranscriptUiState? = null, onRequestTranscriptSync: (TerminalDialect, Boolean) -&gt; Unit = { _, _ -&gt; }, onLoadEarlierTranscript: () -&gt; Unit = {}, onLoadTranscriptStepOutput: (Int) -&gt; Unit = {}, onPickTerminal: () -&gt; Unit )</ID>
+    <ID>LongParameterList:AgentWorkbenchPane.kt$( sessionAddress: String, targetLabel: String, initialDraft: String, draftRevision: Long, sendStatus: ComposerSendStatus, stagedAttachments: List&lt;StagedImageAttachment&gt;, focusRequester: FocusRequester, isAgyDialect: Boolean, modeTag: String?, showSlashCenter: Boolean, onOpenSlashCenter: () -&gt; Unit, showKeys: Boolean, onToggleKeys: () -&gt; Unit, isSequenceBusy: Boolean, isAgentWorking: Boolean = false, hasQueuedPrompts: Boolean = false, onRunAgySlashCommand: (String, AgySlashModalKind?) -&gt; Unit, onSendAgyBtwQuestion: (String) -&gt; Unit, onUpdateDraft: (String) -&gt; Unit, onClearSendError: () -&gt; Unit, onPickImages: () -&gt; Unit, onRemoveAttachment: (String) -&gt; Unit, onSubmitLine: (String) -&gt; Unit, onSubmitWithAttachments: (String, Boolean) -&gt; Unit, onEnqueuePrompt: (String, QueuedDispatchMode) -&gt; Unit, onSubmitEmpty: () -&gt; Unit )</ID>
     <ID>LongParameterList:AgentWorkbenchPane.kt$( showStreamToggle: Boolean, isRawMarkdownSupported: Boolean, isShowingRawMarkdown: Boolean, turns: List&lt;ConversationTurn&gt;, activeVisibleTurnIndex: Int, turnNumberOffset: Int, totalDisplayTurns: Int, collapsedTurnKeys: Set&lt;String&gt;, sessionId: String, activeModel: String?, lastError: String?, onCopy: (String) -&gt; Unit, onToggleStreamSource: () -&gt; Unit, onOpenTurnDirectory: () -&gt; Unit, onToggleCollapseOlder: () -&gt; Unit )</ID>
     <ID>LongParameterList:AgentWorkbenchPane.kt$( visible: Boolean, terminals: List&lt;TerminalSummary&gt;, currentAddress: String, acknowledgedDoneTurns: Map&lt;String, Int&gt;, onSelectTerminal: (TerminalSummary) -&gt; Unit, onDismiss: () -&gt; Unit )</ID>
     <ID>LongParameterList:AgentWorkbenchPane.kt$( visible: Boolean, turns: List&lt;ConversationTurn&gt;, activeTurnIndex: Int, turnNumberOffset: Int, totalDisplayTurns: Int, collapsedTurnKeys: Set&lt;String&gt;, hasLoadEarlier: Boolean, isLoadingEarlier: Boolean, onLoadEarlier: () -&gt; Unit, onJumpToTurn: (ConversationTurn) -&gt; Unit, onToggleCollapseOlder: () -&gt; Unit, onDismiss: () -&gt; Unit )</ID>
     <ID>LongParameterList:AgyInteractiveCards.kt$( liveCard: AgyBtwCardState?, historyTurns: List&lt;AgyBtwTurn&gt;, isHistoryPreviewOnly: Boolean, isBusy: Boolean, compactViewport: Boolean = false, onFollowUpFocusChanged: (Boolean) -&gt; Unit = {}, onCopyText: (String) -&gt; Unit, onToggleExpand: () -&gt; Unit, onFollowUp: (String) -&gt; Unit, onDismiss: () -&gt; Unit )</ID>
     <ID>LongParameterList:AgyInteractiveCards.kt$( modal: AgySlashModalState, isBusy: Boolean, onSelectItem: (index: Int, confirmEnter: Boolean, title: String) -&gt; Unit, onStepValue: (index: Int, moveRight: Boolean, label: String) -&gt; Unit, onSwitchTab: (forward: Boolean) -&gt; Unit, onFilter: (String) -&gt; Unit, onSendRawKey: (String) -&gt; Unit, onClose: () -&gt; Unit )</ID>
     <ID>LongParameterList:AgyInteractiveCards.kt$( visible: Boolean, agyState: AgyTerminalState?, isBusy: Boolean, btwHistoryCount: Int = 0, onOpenBtwHistory: () -&gt; Unit = {}, onDismiss: () -&gt; Unit, onCycleModeTo: (AgyAgentMode) -&gt; Unit, onRunCommand: (commandText: String, expectModal: AgySlashModalKind?) -&gt; Unit )</ID>
+    <ID>LongParameterList:AppUpdateManager.kt$AppUpdateManager$( initialUrl: String, expectedSizeBytes: Long, expectedSha256: String? = null, tempFile: File, onProgress: (Int) -&gt; Unit, openConnection: (URL) -&gt; HttpURLConnection = { it.openConnection() as HttpURLConnection } )</ID>
     <ID>LongParameterList:FleetInboxPane.kt$( connectionState: ConnectionState, hostLabel: String, totalLiveCount: Int, urgentCount: Int, readyCount: Int, onRefresh: () -&gt; Unit, onOpenSettings: () -&gt; Unit, onOpenConnection: () -&gt; Unit )</ID>
     <ID>LongParameterList:FleetInboxPane.kt$( item: TerminalSummary, rawPreview: String?, precomputedHeadline: String? = null, acknowledged: Boolean, children: List&lt;TerminalSummary&gt;, isAttached: Boolean, receipt: DispatchedReceipt?, onOpen: () -&gt; Unit, onSelectChild: (TerminalSummary) -&gt; Unit, trailing: (@Composable () -&gt; Unit)? = null, actions: @Composable () -&gt; Unit )</ID>
     <ID>LongParameterList:FleetInboxPane.kt$( item: TerminalSummary, rawPreview: String?, precomputedHeadline: String? = null, childCount: Int, isAttached: Boolean, receipt: DispatchedReceipt?, acknowledged: Boolean, onClick: () -&gt; Unit )</ID>
     <ID>LongParameterList:FleetInboxPane.kt$( nodes: List&lt;AgentTreeNode&gt;, allTerminals: List&lt;TerminalSummary&gt;, totalLiveCount: Int, connectionState: ConnectionState, hostLabel: String, activeTerminalAddress: String?, currentFilter: AgentStateWord?, acknowledgedDoneTurns: Map&lt;String, Int&gt;, dispatchedReceipts: Map&lt;String, DispatchedReceipt&gt;, terminalPreviews: Map&lt;String, String&gt; = emptyMap(), fleetDigests: Map&lt;String, FleetCardDigest&gt; = emptyMap(), onSelectFilter: (AgentStateWord?) -&gt; Unit, onRefresh: () -&gt; Unit, onOpenSettings: () -&gt; Unit, onOpenConnection: () -&gt; Unit, onCardClick: (TerminalSummary) -&gt; Unit, onWriteNextInstruction: (TerminalSummary) -&gt; Unit, onQuickDispatch: (TerminalSummary, String, Boolean) -&gt; Unit, onAcknowledgeDone: (TerminalSummary) -&gt; Unit, onConnectNow: () -&gt; Unit, onEnterDemoMode: () -&gt; Unit )</ID>
     <ID>LongParameterList:HerdrAppScreen.kt$( label: String, valueText: String, value: Float, valueRange: ClosedFloatingPointRange&lt;Float&gt;, gradientColors: List&lt;Color&gt;, thumbColor: Color, onValueChange: (Float) -&gt; Unit )</ID>
-    <ID>LongParameterList:HerdrAppScreen.kt$( label: String?, value: String, onValueChange: (String) -&gt; Unit, placeholder: String, modifier: Modifier = Modifier, singleLine: Boolean = true, minLines: Int = 1, maxLines: Int = if (singleLine) 1 else 5, keyboardType: KeyboardType = KeyboardType.Text )</ID>
+    <ID>LongParameterList:HerdrAppScreen.kt$( label: String?, value: String, onValueChange: (String) -&gt; Unit, placeholder: String, modifier: Modifier = Modifier, singleLine: Boolean = true, minLines: Int = 1, maxLines: Int = if (singleLine) 1 else 5, keyboardType: KeyboardType = KeyboardType.Text, errorMessage: String? = null, imeAction: ImeAction = ImeAction.Default, keyboardActions: KeyboardActions = KeyboardActions.Default, onFocusChanged: ((Boolean) -&gt; Unit)? = null )</ID>
     <ID>LongParameterList:HerdrAppScreen.kt$( profile: ConnectionProfile, appSettings: HerdrAppSettings, connectionState: ConnectionState, zeroTierState: ZeroTierOverlayState, agentCount: Int, onUpdateProfile: ((ConnectionProfile) -&gt; ConnectionProfile) -&gt; Unit, onUpdateAppSettings: ((HerdrAppSettings) -&gt; HerdrAppSettings) -&gt; Unit, onApplyLanPreset: () -&gt; Unit, onApplyPreset: (Boolean) -&gt; Unit, onOpenSettings: () -&gt; Unit, onShowBanner: (String) -&gt; Unit, onConnect: () -&gt; Unit, onRefreshTerminals: () -&gt; Unit, onDisconnect: () -&gt; Unit, onJumpToAgents: () -&gt; Unit )</ID>
     <ID>LongParameterList:HerdrAppScreen.kt$( profile: ConnectionProfile, appSettings: HerdrAppSettings, mobilePtyTargetCols: Int, zeroTierState: ZeroTierOverlayState, appUpdateState: AppUpdateState, onUpdateProfile: ((ConnectionProfile) -&gt; ConnectionProfile) -&gt; Unit, onUpdateAppSettings: ((HerdrAppSettings) -&gt; HerdrAppSettings) -&gt; Unit, onSetDefaultMobilePtyCols: (Int) -&gt; Unit, onImportZtIdentity: (String) -&gt; Unit, onExportZtIdentity: ((String) -&gt; Unit) -&gt; Unit, onImportCustomPlanet: (ByteArray, String) -&gt; Unit, onResetBuiltInPlanet: () -&gt; Unit, onCheckForUpdates: () -&gt; Unit, onDownloadAndInstallUpdate: () -&gt; Unit, onShowBanner: (String) -&gt; Unit )</ID>
-    <ID>LongParameterList:HerdrComponents.kt$( icon: ImageVector, contentDescription: String?, onClick: () -&gt; Unit, modifier: Modifier = Modifier, tint: Color = HerdrColors.Muted, background: Color = Color.Transparent, size: Dp = 40.dp, iconSize: Dp = 20.dp )</ID>
+    <ID>LongParameterList:HerdrComponents.kt$( contentDescription: String, onClick: () -&gt; Unit, modifier: Modifier = Modifier, enabled: Boolean = true, expandTouchTarget: Boolean = false, minSize: Dp = if (expandTouchTarget) 48.dp else 24.dp, shape: Shape = CircleShape, background: Color = Color.Transparent, stateDescriptionText: String? = null, clearChildSemantics: Boolean = false, content: @Composable BoxScope.() -&gt; Unit )</ID>
+    <ID>LongParameterList:HerdrComponents.kt$( icon: ImageVector, contentDescription: String, onClick: () -&gt; Unit, modifier: Modifier = Modifier, tint: Color = HerdrColors.Muted, background: Color = Color.Transparent, size: Dp = 40.dp, iconSize: Dp = 20.dp )</ID>
+    <ID>LongParameterList:HerdrComponents.kt$( onClick: () -&gt; Unit, modifier: Modifier = Modifier, onLongClick: (() -&gt; Unit)? = null, onLongClickLabel: String? = null, contentDescription: String? = null, enabled: Boolean = true, expandTouchTarget: Boolean = false, minHeight: Dp = if (expandTouchTarget) 48.dp else 24.dp, shape: Shape = RoundedCornerShape(6.dp), background: Color = HerdrColors.Raised, contentPadding: PaddingValues = PaddingValues(horizontal = 7.dp), horizontalArrangement: Arrangement.Horizontal = Arrangement.spacedBy(4.dp), content: @Composable RowScope.() -&gt; Unit )</ID>
+    <ID>LongParameterList:HerdrComponents.kt$( onDismiss: () -&gt; Unit, containerColor: Color = HerdrColors.Surface, shape: Shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp), borderWidth: Dp = 0.75.dp, scrimColor: Color = Color.Black.copy(alpha = if (HerdrColors.IsLight) 0.36f else 0.56f), contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 14.dp), verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(10.dp), content: @Composable ColumnScope.() -&gt; Unit )</ID>
+    <ID>LongParameterList:HerdrComponents.kt$( onDismiss: () -&gt; Unit, cornerRadius: Dp = 20.dp, containerColor: Color = HerdrColors.Surface, borderWidth: Dp = 0.75.dp, scrimAlpha: Float = if (HerdrColors.IsLight) 0.36f else 0.56f, closeButtonSize: Dp = 30.dp, closeIconSize: Dp = 16.dp, closeContentDescription: String = "关闭", contentSpacing: Dp = 10.dp, headerSpacing: Dp = 0.dp, headerContent: @Composable RowScope.() -&gt; Unit, headerTrailing: (@Composable RowScope.() -&gt; Unit)? = null, aboveDividerContent: (@Composable ColumnScope.() -&gt; Unit)? = null, content: @Composable ColumnScope.() -&gt; Unit )</ID>
     <ID>LongParameterList:HerdrComponents.kt$( text: String, onClick: () -&gt; Unit, modifier: Modifier = Modifier, kind: HerdrButtonKind = HerdrButtonKind.Neutral, icon: ImageVector? = null, enabled: Boolean = true, compact: Boolean = false )</ID>
-    <ID>LongParameterList:MarkdownDocumentComposable.kt$( builder: AnnotatedString.Builder, text: String, start: Int, end: Int, codeBg: Color, codeFg: Color, linkFg: Color, strikeFg: Color, depth: Int )</ID>
+    <ID>LongParameterList:HerdrComponents.kt$( title: String, subtitle: String? = null, checked: Boolean, onToggle: () -&gt; Unit, modifier: Modifier = Modifier, auxAction: (@Composable () -&gt; Unit)? = null )</ID>
+    <ID>LongParameterList:MarkdownDocumentComposable.kt$( builder: AnnotatedString.Builder, text: String, start: Int, end: Int, codeBg: Color, codeFg: Color, linkFg: Color, strikeFg: Color, depth: Int, onLinkClick: ((String) -&gt; Unit)? )</ID>
+    <ID>LongParameterList:MarkdownDocumentComposable.kt$( text: String, codeBg: Color, codeFg: Color, linkFg: Color, strikeFg: Color, onLinkClick: ((String) -&gt; Unit)? = null )</ID>
     <ID>LongParameterList:MarkdownDocumentComposable.kt$( text: String, style: TextStyle, color: Color, copyFallback: String, onCopy: (String) -&gt; Unit, modifier: Modifier = Modifier )</ID>
     <ID>LongParameterList:StructuredTerminalReader.kt$StructuredTerminalReader$( rawTail: List&lt;String&gt;, cleanTail: List&lt;String&gt;, menuOptions: List&lt;Pair&lt;String, String&gt;&gt;, hasYesNo: Boolean, summary: TerminalSummary?, preParsedBlocks: List&lt;TerminalSemanticBlock&gt;? = null )</ID>
     <ID>LongParameterList:StructuredTerminalReader.kt$StructuredTerminalReader$( status: AgentStateWord, dialect: TerminalDialect, isExpanded: Boolean, menuOptions: List&lt;Pair&lt;String, String&gt;&gt;, hasYesNo: Boolean, hasNavModal: Boolean = false, activeAsk: AgyAskCardState? = null, activeModal: AgySlashModalState? = null, activeBtw: AgyBtwCardState? = null )</ID>
+    <ID>LongParameterList:TerminalComposerStateMachine.kt$TerminalComposerReducer$( states: Map&lt;String, TerminalComposerState&gt;, address: String, itemId: String, currentTurn: Int, isAgentTui: Boolean = true, nowMs: Long = System.currentTimeMillis() )</ID>
+    <ID>LongParameterList:TerminalComposerStateMachine.kt$TerminalComposerReducer$( states: Map&lt;String, TerminalComposerState&gt;, address: String, text: String, isAgentTui: Boolean, mode: QueuedDispatchMode, currentTurn: Int, nowMs: Long = System.currentTimeMillis() )</ID>
     <ID>LongParameterList:TerminalSequenceCoordinator.kt$TerminalSequenceCoordinator$( address: String, label: String, stepIndex: Int, totalSteps: Int, op: SequenceOperation, sentBeforeDrop: Boolean )</ID>
     <ID>LongParameterList:TranscriptSessionAssembler.kt$TranscriptSessionAssembler$( turnIndex: Int, stableId: String = "turn_$turnIndex", prompt: TerminalSemanticBlock.UserPromptBlock?, body: List&lt;TerminalSemanticBlock&gt;, isLatestRunning: Boolean, durationOverride: String?, modelLabel: String?, tokenSummaryLabel: String? )</ID>
     <ID>LoopWithTooManyJumpStatements:AgentWorkbenchPane.kt$for</ID>
@@ -395,7 +417,6 @@
     <ID>MagicNumber:AgentWorkbenchPane.kt$0.75f</ID>
     <ID>MagicNumber:AgentWorkbenchPane.kt$0xFF14532D</ID>
     <ID>MagicNumber:AgentWorkbenchPane.kt$0xFF166534</ID>
-    <ID>MagicNumber:AgentWorkbenchPane.kt$0xFF16A34A</ID>
     <ID>MagicNumber:AgentWorkbenchPane.kt$0xFF4ADE80</ID>
     <ID>MagicNumber:AgentWorkbenchPane.kt$0xFF7F1D1D</ID>
     <ID>MagicNumber:AgentWorkbenchPane.kt$0xFF86EFAC</ID>
@@ -420,7 +441,6 @@
     <ID>MagicNumber:AgentWorkbenchPane.kt$22</ID>
     <ID>MagicNumber:AgentWorkbenchPane.kt$24</ID>
     <ID>MagicNumber:AgentWorkbenchPane.kt$240f</ID>
-    <ID>MagicNumber:AgentWorkbenchPane.kt$250</ID>
     <ID>MagicNumber:AgentWorkbenchPane.kt$28</ID>
     <ID>MagicNumber:AgentWorkbenchPane.kt$3</ID>
     <ID>MagicNumber:AgentWorkbenchPane.kt$3.5f</ID>
@@ -547,12 +567,14 @@
     <ID>MagicNumber:AppUpdateManager.kt$AppUpdateManager$200</ID>
     <ID>MagicNumber:AppUpdateManager.kt$AppUpdateManager$20_000</ID>
     <ID>MagicNumber:AppUpdateManager.kt$AppUpdateManager$299</ID>
+    <ID>MagicNumber:AppUpdateManager.kt$AppUpdateManager$3</ID>
     <ID>MagicNumber:AppUpdateManager.kt$AppUpdateManager$301</ID>
     <ID>MagicNumber:AppUpdateManager.kt$AppUpdateManager$302</ID>
     <ID>MagicNumber:AppUpdateManager.kt$AppUpdateManager$303</ID>
     <ID>MagicNumber:AppUpdateManager.kt$AppUpdateManager$307</ID>
     <ID>MagicNumber:AppUpdateManager.kt$AppUpdateManager$308</ID>
     <ID>MagicNumber:AppUpdateManager.kt$AppUpdateManager$4</ID>
+    <ID>MagicNumber:AppUpdateManager.kt$AppUpdateManager$4096</ID>
     <ID>MagicNumber:AppUpdateManager.kt$AppUpdateManager$4L</ID>
     <ID>MagicNumber:AppUpdateManager.kt$AppUpdateManager$6</ID>
     <ID>MagicNumber:AppUpdateManager.kt$AppUpdateManager$8_000</ID>
@@ -595,20 +617,19 @@
     <ID>MagicNumber:HerdrAppScreen.kt$1.35f</ID>
     <ID>MagicNumber:HerdrAppScreen.kt$1.4f</ID>
     <ID>MagicNumber:HerdrAppScreen.kt$138</ID>
-    <ID>MagicNumber:HerdrAppScreen.kt$16</ID>
     <ID>MagicNumber:HerdrAppScreen.kt$2.2f</ID>
     <ID>MagicNumber:HerdrAppScreen.kt$200</ID>
     <ID>MagicNumber:HerdrAppScreen.kt$2200L</ID>
-    <ID>MagicNumber:HerdrAppScreen.kt$24</ID>
     <ID>MagicNumber:HerdrAppScreen.kt$33</ID>
     <ID>MagicNumber:HerdrAppScreen.kt$45L</ID>
     <ID>MagicNumber:HerdrAppScreen.kt$5</ID>
     <ID>MagicNumber:HerdrAppScreen.kt$56</ID>
     <ID>MagicNumber:HerdrAppScreen.kt$6000L</ID>
     <ID>MagicNumber:HerdrAppScreen.kt$68</ID>
-    <ID>MagicNumber:HerdrAppScreen.kt$7</ID>
     <ID>MagicNumber:HerdrAppScreen.kt$8</ID>
     <ID>MagicNumber:HerdrAppScreen.kt$80</ID>
+    <ID>MagicNumber:HerdrComponents.kt$0.36f</ID>
+    <ID>MagicNumber:HerdrComponents.kt$0.56f</ID>
     <ID>MagicNumber:HerdrComponents.kt$900</ID>
     <ID>MagicNumber:HerdrIcons.kt$HerdrIcons$10.5f</ID>
     <ID>MagicNumber:HerdrIcons.kt$HerdrIcons$10.6f</ID>
@@ -691,6 +712,7 @@
     <ID>MagicNumber:HerdrMainViewModel.kt$HerdrMainViewModel$400</ID>
     <ID>MagicNumber:HerdrMainViewModel.kt$HerdrMainViewModel$44</ID>
     <ID>MagicNumber:HerdrMainViewModel.kt$HerdrMainViewModel$48</ID>
+    <ID>MagicNumber:HerdrMainViewModel.kt$HerdrMainViewModel$50L</ID>
     <ID>MagicNumber:HerdrMainViewModel.kt$HerdrMainViewModel$6</ID>
     <ID>MagicNumber:HerdrMainViewModel.kt$HerdrMainViewModel$600</ID>
     <ID>MagicNumber:HerdrMainViewModel.kt$HerdrMainViewModel$6000L</ID>
@@ -701,42 +723,41 @@
     <ID>MagicNumber:HerdrMainViewModel.kt$HerdrMainViewModel$68</ID>
     <ID>MagicNumber:HerdrMainViewModel.kt$HerdrMainViewModel$88</ID>
     <ID>MagicNumber:HerdrMainViewModel.kt$HerdrMainViewModel$8_000L</ID>
+    <ID>MagicNumber:HerdrSecretStore.kt$AndroidKeystoreAesGcmCipher$3</ID>
+    <ID>MagicNumber:HerdrTheme.kt$0.04045</ID>
     <ID>MagicNumber:HerdrTheme.kt$0.042f</ID>
+    <ID>MagicNumber:HerdrTheme.kt$0.055</ID>
+    <ID>MagicNumber:HerdrTheme.kt$0.05f</ID>
+    <ID>MagicNumber:HerdrTheme.kt$0.06f</ID>
     <ID>MagicNumber:HerdrTheme.kt$0.0722f</ID>
     <ID>MagicNumber:HerdrTheme.kt$0.082f</ID>
     <ID>MagicNumber:HerdrTheme.kt$0.08f</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0.095f</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0.105f</ID>
+    <ID>MagicNumber:HerdrTheme.kt$0.11f</ID>
     <ID>MagicNumber:HerdrTheme.kt$0.125f</ID>
     <ID>MagicNumber:HerdrTheme.kt$0.12f</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0.13f</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0.14f</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0.155f</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0.15f</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0.165f</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0.18f</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0.20f</ID>
+    <ID>MagicNumber:HerdrTheme.kt$0.179f</ID>
     <ID>MagicNumber:HerdrTheme.kt$0.2126f</ID>
     <ID>MagicNumber:HerdrTheme.kt$0.25f</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0.45f</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0.50f</ID>
+    <ID>MagicNumber:HerdrTheme.kt$0.42f</ID>
+    <ID>MagicNumber:HerdrTheme.kt$0.48f</ID>
+    <ID>MagicNumber:HerdrTheme.kt$0.56f</ID>
     <ID>MagicNumber:HerdrTheme.kt$0.68f</ID>
     <ID>MagicNumber:HerdrTheme.kt$0.7152f</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0.94f</ID>
+    <ID>MagicNumber:HerdrTheme.kt$0.88f</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFF000000L</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0xFF059669</ID>
+    <ID>MagicNumber:HerdrTheme.kt$0xFF046C4E</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFF09090B</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFF0B0C0E</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFF0E1222</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFF0F1013</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0xFF0F766E</ID>
+    <ID>MagicNumber:HerdrTheme.kt$0xFF0F6B64</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFF111827</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFF121219</ID>
+    <ID>MagicNumber:HerdrTheme.kt$0xFF136F35</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFF141519</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFF14151C</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFF14291E</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFF152D2A</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0xFF15803D</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFF16222A</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFF17130B</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFF18181B</ID>
@@ -744,6 +765,7 @@
     <ID>MagicNumber:HerdrTheme.kt$0xFF1B1C25</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFF1C1E24</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFF1C2B20</ID>
+    <ID>MagicNumber:HerdrTheme.kt$0xFF1D4ED8</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFF1E2740</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFF1F1E1B</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFF22222E</ID>
@@ -751,10 +773,6 @@
     <ID>MagicNumber:HerdrTheme.kt$0xFF23252E</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFF23252F</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFF252830</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0xFF2563EB</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0xFF262633</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0xFF262830</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0xFF262834</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFF2A2316</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFF2A2419</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFF2A2F39</ID>
@@ -768,60 +786,61 @@
     <ID>MagicNumber:HerdrTheme.kt$0xFF2E281C</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFF2E372B</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFF323844</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0xFF333647</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0xFF34344A</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0xFF343742</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0xFF343A46</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFF39352A</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFF3A2B30</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFF3A414F</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0xFF434B5B</ID>
+    <ID>MagicNumber:HerdrTheme.kt$0xFF474E5A</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFF4B5563</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0xFF52525B</ID>
+    <ID>MagicNumber:HerdrTheme.kt$0xFF4F5663</ID>
+    <ID>MagicNumber:HerdrTheme.kt$0xFF525966</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFF57534A</ID>
+    <ID>MagicNumber:HerdrTheme.kt$0xFF5D6472</ID>
+    <ID>MagicNumber:HerdrTheme.kt$0xFF5F6674</ID>
+    <ID>MagicNumber:HerdrTheme.kt$0xFF625D52</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFF62CC94</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0xFF656C92</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0xFF6B7280</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0xFF6C6E7C</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0xFF6E6E77</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0xFF6E6E78</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0xFF70748C</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0xFF717582</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0xFF767886</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0xFF7A82AA</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0xFF7D776B</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0xFF7F8BA2</ID>
+    <ID>MagicNumber:HerdrTheme.kt$0xFF656055</ID>
+    <ID>MagicNumber:HerdrTheme.kt$0xFF656B7A</ID>
+    <ID>MagicNumber:HerdrTheme.kt$0xFF686E84</ID>
+    <ID>MagicNumber:HerdrTheme.kt$0xFF6C6C86</ID>
+    <ID>MagicNumber:HerdrTheme.kt$0xFF6C7485</ID>
+    <ID>MagicNumber:HerdrTheme.kt$0xFF716B5F</ID>
+    <ID>MagicNumber:HerdrTheme.kt$0xFF727888</ID>
+    <ID>MagicNumber:HerdrTheme.kt$0xFF767D96</ID>
+    <ID>MagicNumber:HerdrTheme.kt$0xFF797996</ID>
+    <ID>MagicNumber:HerdrTheme.kt$0xFF7A8499</ID>
+    <ID>MagicNumber:HerdrTheme.kt$0xFF7E8696</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFF7FD3C3</ID>
+    <ID>MagicNumber:HerdrTheme.kt$0xFF827C6F</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFF82A6F5</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0xFF8592AA</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0xFF8A8A94</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0xFF8A8FA8</ID>
+    <ID>MagicNumber:HerdrTheme.kt$0xFF8893AA</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFF8DC3D2</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0xFF968F82</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0xFF9AA2C4</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0xFF9CA3AF</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0xFFA0A4B0</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0xFFA1A3B0</ID>
+    <ID>MagicNumber:HerdrTheme.kt$0xFF9094A2</ID>
+    <ID>MagicNumber:HerdrTheme.kt$0xFF9297A5</ID>
+    <ID>MagicNumber:HerdrTheme.kt$0xFF969EC2</ID>
+    <ID>MagicNumber:HerdrTheme.kt$0xFF979BB6</ID>
+    <ID>MagicNumber:HerdrTheme.kt$0xFF99A1C5</ID>
+    <ID>MagicNumber:HerdrTheme.kt$0xFF9A4406</ID>
+    <ID>MagicNumber:HerdrTheme.kt$0xFF9A9FB9</ID>
+    <ID>MagicNumber:HerdrTheme.kt$0xFF9EA2B4</ID>
+    <ID>MagicNumber:HerdrTheme.kt$0xFFA2A6B8</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFFA2DB9E</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0xFFA7ADC6</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0xFFA9B4C6</ID>
+    <ID>MagicNumber:HerdrTheme.kt$0xFFA4ACD0</ID>
+    <ID>MagicNumber:HerdrTheme.kt$0xFFA6AAB6</ID>
+    <ID>MagicNumber:HerdrTheme.kt$0xFFA8B4C8</ID>
+    <ID>MagicNumber:HerdrTheme.kt$0xFFA9B0CA</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFFA9C793</ID>
+    <ID>MagicNumber:HerdrTheme.kt$0xFFABB7CB</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFFAD5A07</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0xFFB45309</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0xFFC83333</ID>
+    <ID>MagicNumber:HerdrTheme.kt$0xFFB4B7C6</ID>
+    <ID>MagicNumber:HerdrTheme.kt$0xFFB4C0D3</ID>
+    <ID>MagicNumber:HerdrTheme.kt$0xFFB52323</ID>
+    <ID>MagicNumber:HerdrTheme.kt$0xFFB91C1C</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFFCDD3EE</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0xFFD0D7E2</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0xFFD1344A</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0xFFD5CEC0</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFFD5DBF2</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0xFFDC2626</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFFDDB072</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0xFFE2E6EE</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0xFFE38790</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFFE4E4E7</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFFE5B266</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFFE5C07B</ID>
-    <ID>MagicNumber:HerdrTheme.kt$0xFFE5DFD3</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFFE6C88E</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFFE6F4F1</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFFE7ECF3</ID>
@@ -835,6 +854,7 @@
     <ID>MagicNumber:HerdrTheme.kt$0xFFEFF4FF</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFFF07A80</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFFF08FA8</ID>
+    <ID>MagicNumber:HerdrTheme.kt$0xFFF0929B</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFFF1F3F7</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFFF2808F</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFFF2B48E</ID>
@@ -848,10 +868,13 @@
     <ID>MagicNumber:HerdrTheme.kt$0xFFFEF6E6</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFFFFFBEB</ID>
     <ID>MagicNumber:HerdrTheme.kt$0xFFFFFFFF</ID>
+    <ID>MagicNumber:HerdrTheme.kt$1.055</ID>
+    <ID>MagicNumber:HerdrTheme.kt$12.92</ID>
     <ID>MagicNumber:HerdrTheme.kt$120f</ID>
     <ID>MagicNumber:HerdrTheme.kt$16</ID>
     <ID>MagicNumber:HerdrTheme.kt$180f</ID>
     <ID>MagicNumber:HerdrTheme.kt$1e-5f</ID>
+    <ID>MagicNumber:HerdrTheme.kt$2.4</ID>
     <ID>MagicNumber:HerdrTheme.kt$240f</ID>
     <ID>MagicNumber:HerdrTheme.kt$255</ID>
     <ID>MagicNumber:HerdrTheme.kt$255f</ID>
@@ -969,6 +992,7 @@
     <ID>MagicNumber:StructuredTerminalReader.kt$StructuredTerminalReader$90</ID>
     <ID>MagicNumber:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$0.72f</ID>
     <ID>MagicNumber:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$16</ID>
+    <ID>MagicNumber:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$17</ID>
     <ID>MagicNumber:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$3</ID>
     <ID>MagicNumber:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$4</ID>
     <ID>MagicNumber:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$40</ID>
@@ -981,6 +1005,7 @@
     <ID>MagicNumber:TerminalSequenceCoordinator.kt$TerminalSequenceCoordinator$55</ID>
     <ID>MagicNumber:TerminalSequenceCoordinator.kt$TerminalSequenceCoordinator$60</ID>
     <ID>MagicNumber:TerminalSequenceCoordinator.kt$TerminalSequenceCoordinator$8</ID>
+    <ID>MagicNumber:TerminalSettingsPolicy.kt$65535</ID>
     <ID>MagicNumber:TranscriptSessionAssembler.kt$TranscriptSessionAssembler$100L</ID>
     <ID>MagicNumber:TranscriptSessionAssembler.kt$TranscriptSessionAssembler$120</ID>
     <ID>MagicNumber:TranscriptSessionAssembler.kt$TranscriptSessionAssembler$146_097L</ID>
@@ -1013,11 +1038,13 @@
     <ID>MaxLineLength:AgentWorkbenchPane.kt$"${t.answerPreview}\n${t.responseBlocks.filterIsInstance&lt;TerminalSemanticBlock.MarkdownDocumentBlock&gt;().joinToString("\n") { it.rawMarkdown }}"</ID>
     <ID>MaxLineLength:AgentWorkbenchPane.kt$(block.nodes.size &gt; 4 || block.nodes.any { it is MarkdownBlockNode.CodeBlock || it is MarkdownBlockNode.TableBlock })</ID>
     <ID>MaxLineLength:AgentWorkbenchPane.kt$// If initial firstPaint fit near the very top before backfill prepended older collapsed turns, keep bottom anchored.</ID>
+    <ID>MaxLineLength:AgentWorkbenchPane.kt$Icon(HerdrIcons.ArrowUp, contentDescription = null, tint = HerdrColors.OnAccent, modifier = Modifier.size(17.dp))</ID>
     <ID>MaxLineLength:AgentWorkbenchPane.kt$Icon(HerdrIcons.Bolt, contentDescription = null, tint = HerdrColors.Accent, modifier = Modifier.size(11.dp))</ID>
-    <ID>MaxLineLength:AgentWorkbenchPane.kt$Icon(HerdrIcons.ClockQueue, "加入队列", tint = HerdrColors.OnAccent, modifier = Modifier.size(16.dp))</ID>
+    <ID>MaxLineLength:AgentWorkbenchPane.kt$Icon(HerdrIcons.ClockQueue, contentDescription = null, tint = HerdrColors.OnAccent, modifier = Modifier.size(16.dp))</ID>
     <ID>MaxLineLength:AgentWorkbenchPane.kt$Icon(HerdrIcons.ClockQueue, null, tint = HerdrColors.Working, modifier = Modifier.size(12.dp))</ID>
     <ID>MaxLineLength:AgentWorkbenchPane.kt$Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = HerdrColors.Muted, modifier = Modifier.size(16.dp))</ID>
-    <ID>MaxLineLength:AgentWorkbenchPane.kt$Icon(Icons.Default.Close, "移除附件", tint = HerdrColors.Muted, modifier = Modifier.size(13.dp))</ID>
+    <ID>MaxLineLength:AgentWorkbenchPane.kt$Icon(Icons.Default.Close, contentDescription = null, tint = HerdrColors.Dim, modifier = Modifier.size(13.dp))</ID>
+    <ID>MaxLineLength:AgentWorkbenchPane.kt$Icon(Icons.Default.Close, contentDescription = null, tint = HerdrColors.Muted, modifier = Modifier.size(13.dp))</ID>
     <ID>MaxLineLength:AgentWorkbenchPane.kt$Icon(Icons.Default.KeyboardArrowDown, null, tint = HerdrColors.Accent, modifier = Modifier.size(16.dp))</ID>
     <ID>MaxLineLength:AgentWorkbenchPane.kt$Icon(streamStyle.icon, contentDescription = null, tint = streamStyle.fg, modifier = Modifier.size(12.dp))</ID>
     <ID>MaxLineLength:AgentWorkbenchPane.kt$OneLine(summary.cwd, HerdrType.Caption.copy(fontFamily = FontFamily.Monospace), HerdrColors.Dim)</ID>
@@ -1028,7 +1055,6 @@
     <ID>MaxLineLength:AgentWorkbenchPane.kt$Text("${curCols}×${curRows}", style = HerdrType.Caption, color = HerdrColors.Dim, fontFamily = FontFamily.Monospace)</ID>
     <ID>MaxLineLength:AgentWorkbenchPane.kt$Text("回到牧群，选一个需要处理的 Agent。", style = HerdrType.Label, color = HerdrColors.Muted, fontWeight = FontWeight.Normal)</ID>
     <ID>MaxLineLength:AgentWorkbenchPane.kt$Text("当前", style = HerdrType.Caption.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold), color = HerdrColors.Accent)</ID>
-    <ID>MaxLineLength:AgentWorkbenchPane.kt$Text("插话", style = HerdrType.Caption.copy(fontSize = 11.sp), color = HerdrColors.Accent, fontWeight = FontWeight.SemiBold)</ID>
     <ID>MaxLineLength:AgentWorkbenchPane.kt$Text("最新", style = HerdrType.Caption, color = HerdrColors.Foreground, fontWeight = FontWeight.SemiBold)</ID>
     <ID>MaxLineLength:AgentWorkbenchPane.kt$Text("来自 $from", style = HerdrType.Caption, color = HerdrColors.Accent, fontWeight = FontWeight.Medium)</ID>
     <ID>MaxLineLength:AgentWorkbenchPane.kt$Text("队列 #$index · ${item.mode.badgeText}", style = HerdrType.Caption, color = HerdrColors.Working, fontWeight = FontWeight.Medium)</ID>
@@ -1042,6 +1068,7 @@
     <ID>MaxLineLength:AgentWorkbenchPane.kt$if (isActive) HerdrColors.Accent.copy(alpha = 0.35f) else HerdrColors.Border.copy(alpha = 0.75f)</ID>
     <ID>MaxLineLength:AgentWorkbenchPane.kt$if (isCurrent) HerdrColors.Accent.copy(alpha = 0.35f) else HerdrColors.Border.copy(alpha = 0.75f)</ID>
     <ID>MaxLineLength:AgentWorkbenchPane.kt$if (startedAtMs &gt; 0L) ((android.os.SystemClock.elapsedRealtime() - startedAtMs) / 1000L).toInt().coerceAtLeast(0) else 0</ID>
+    <ID>MaxLineLength:AgentWorkbenchPane.kt$imageVector = if (showRawToolbar) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown</ID>
     <ID>MaxLineLength:AgentWorkbenchPane.kt$isAdd -&gt; addStyle(SpanStyle(background = addBg, color = addFg), start, length)</ID>
     <ID>MaxLineLength:AgentWorkbenchPane.kt$isDel -&gt; addStyle(SpanStyle(background = delBg, color = delFg), start, length)</ID>
     <ID>MaxLineLength:AgentWorkbenchPane.kt$isHunk -&gt; addStyle(SpanStyle(color = metaFg, fontWeight = FontWeight.SemiBold), start, length)</ID>
@@ -1145,7 +1172,11 @@
     <ID>MaxLineLength:AntigravityTranscriptSpec.kt$AntigravityTranscriptSpec$private</ID>
     <ID>MaxLineLength:AntigravityTranscriptSpec.kt$AntigravityTranscriptSpec$val</ID>
     <ID>MaxLineLength:AntigravityTranscriptSpec.kt$AntigravityTranscriptSpec$val exitResumeCmdRegex = Regex("^\\s*agy(?:\\.exe)?\\s+(?:--conversation|--continue|-c)\\b.*$", RegexOption.IGNORE_CASE)</ID>
+    <ID>MaxLineLength:AppUpdateManager.kt$AppUpdateManager$(name.endsWith(".apk", ignoreCase = true) || contentType == "application/vnd.android.package-archive")</ID>
     <ID>MaxLineLength:AppUpdateManager.kt$AppUpdateManager$if</ID>
+    <ID>MaxLineLength:AppUpdateManager.kt$AppUpdateManager$val</ID>
+    <ID>MaxLineLength:AppUpdateManager.kt$AppUpdateManager$val nonBlankLines = checksumsText.lineSequence().map { it.trim() }.filter { it.isNotBlank() &amp;&amp; !it.startsWith("#") }.toList()</ID>
+    <ID>MaxLineLength:AppUpdateManagerTest.kt$AppUpdateManagerTest$assertEquals(expectedHash, AppUpdateManager.parseSha256ForAsset(expectedHash.uppercase(), "HerdrAndroid-v0.2.0.apk"))</ID>
     <ID>MaxLineLength:BtwRichContentParser.kt$BtwRichContentParser$if</ID>
     <ID>MaxLineLength:BtwRichContentParser.kt$BtwRichContentParser$private val githubAlertHeaderRegex = Regex("^\\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)]\\s*(.*)$", RegexOption.IGNORE_CASE)</ID>
     <ID>MaxLineLength:CodexTranscriptSpec.kt$CodexTranscriptSpec$"(?:===|!==|==|!=|&lt;=|&gt;=|=&gt;|-&gt;|::|\\+=|-=|&amp;&amp;|\\|\\||\\?\\.|;\\s*$|\\{\\s*$|\\}\\s*(?:[;,)]|(?:else|catch|finally)\\b)?\\s*$|[A-Za-z_][\\w.]*\\([^()]*\\)\\s*[:;{]?$)"</ID>
@@ -1169,7 +1200,6 @@
     <ID>MaxLineLength:FleetInboxPane.kt$Text("空闲与已阅", style = HerdrType.Caption, color = HerdrColors.Muted, fontWeight = FontWeight.SemiBold)</ID>
     <ID>MaxLineLength:FleetInboxPane.kt$Text(detail, style = HerdrType.Label, color = HerdrColors.Muted, fontWeight = FontWeight.Normal, maxLines = 3, overflow = TextOverflow.Ellipsis)</ID>
     <ID>MaxLineLength:FleetInboxPane.kt$Text(headline, style = HerdrType.Body, color = HerdrColors.Foreground, maxLines = 4, overflow = TextOverflow.Ellipsis)</ID>
-    <ID>MaxLineLength:FleetInboxPane.kt$fun isReadyDone(t: TerminalSummary)</ID>
     <ID>MaxLineLength:FleetInboxPane.kt$imageVector = if (archiveExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown</ID>
     <ID>MaxLineLength:FleetInboxPane.kt$val headline = precomputedHeadline ?: remember(item, rawPreview) { StructuredTerminalReader.extractLatestHeadline(rawPreview, item) }</ID>
     <ID>MaxLineLength:HerdrAppScreen.kt$"远端主机返回的公钥指纹与您之前固定信任的指纹不一致！这可能是由于远端重装了系统/OpenSSH，或者当前网络存在中间人攻击 (MITM)。请务必在远端机器核对以下 SHA256 指纹："</ID>
@@ -1177,17 +1207,14 @@
     <ID>MaxLineLength:HerdrAppScreen.kt$StageCheckState.PENDING -&gt; Triple(HerdrColors.Raised, HerdrColors.Dim, "${item.stage.stepNumber}")</ID>
     <ID>MaxLineLength:HerdrAppScreen.kt$UpdateStatus.DOWNLOADING -&gt; "正在下载 ${rel?.tagName.orEmpty()} · ${appUpdateState.downloadProgressPercent}%"</ID>
     <ID>MaxLineLength:HerdrAppScreen.kt$color = if (item.state == StageCheckState.FAILED) HerdrColors.Blocked else HerdrColors.Muted</ID>
-    <ID>MaxLineLength:HerdrAppScreen.kt$expandedSlot = if (expandedSlot == HerdrThemeSlot.ACCENT) null else HerdrThemeSlot.ACCENT</ID>
-    <ID>MaxLineLength:HerdrAppScreen.kt$expandedSlot = if (expandedSlot == HerdrThemeSlot.CANVAS) null else HerdrThemeSlot.CANVAS</ID>
-    <ID>MaxLineLength:HerdrAppScreen.kt$expandedSlot = if (expandedSlot == HerdrThemeSlot.SECONDARY) null else HerdrThemeSlot.SECONDARY</ID>
     <ID>MaxLineLength:HerdrAppScreen.kt$is ConnectionState.Connecting -&gt; "正在执行第 ${connectionState.activeStage.stepNumber} 步：${connectionState.activeStage.title}"</ID>
     <ID>MaxLineLength:HerdrAppScreen.kt$is ConnectionState.Failed -&gt; "! 阻塞于第 ${connectionState.failedStage.stepNumber} 步：${connectionState.failedStage.title}"</ID>
-    <ID>MaxLineLength:HerdrAppScreen.kt$isViewingBtwHistory = activeSession?.address != null &amp;&amp; viewingBtwHistoryAddress == activeSession?.address</ID>
     <ID>MaxLineLength:HerdrAppScreen.kt$text = "Net ${profile.zeroTierNetworkId.ifBlank { "未设置" }} · ${zeroTierState.phase.label}"</ID>
     <ID>MaxLineLength:HerdrAppScreen.kt$text = "✓ 已配置 Ed25519 私钥 (${profile.privateKeyPem.lines().size} 行 / ${profile.privateKeyPem.length} 字符 · 已隐藏明文)"</ID>
     <ID>MaxLineLength:HerdrAppScreen.kt$text = "正在握手 (${connectionState.activeStage.stepNumber}/4) · ${connectionState.activeStage.title}"</ID>
     <ID>MaxLineLength:HerdrAppScreen.kt$val isConnectedOrConnecting = connectionState is ConnectionState.Connected || connectionState is ConnectionState.Connecting</ID>
     <ID>MaxLineLength:HerdrAppScreen.kt$val pathBadge = zeroTierState.peerPathMode.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()</ID>
+    <ID>MaxLineLength:HerdrAppScreen.kt$withoutHash.isNotEmpty() &amp;&amp; withoutHash.length != 3 &amp;&amp; withoutHash.length != 6</ID>
     <ID>MaxLineLength:HerdrComponents.kt$Icon(icon, contentDescription = null, tint = if (enabled) fg else HerdrColors.Dim, modifier = Modifier.size(16.dp))</ID>
     <ID>MaxLineLength:HerdrComponents.kt$Text(text = "$count", style = HerdrType.Caption, color = if (selected) HerdrColors.Muted else HerdrColors.Dim, maxLines = 1)</ID>
     <ID>MaxLineLength:HerdrComponents.kt$Text(text = text, style = HerdrType.Caption, color = color, fontWeight = FontWeight.SemiBold, letterSpacing = 0.3.sp)</ID>
@@ -1198,6 +1225,8 @@
     <ID>MaxLineLength:HerdrMainViewModel.kt$HerdrMainViewModel$"located($address) -&gt; ${loc.sessionId} (${loc.fileSize} bytes, same=$sameSession, withHints=${hints.hasContentAnchors})"</ID>
     <ID>MaxLineLength:HerdrMainViewModel.kt$HerdrMainViewModel$"locating($address, agent=$agentKind, pid=$probePid, cwd=${detail.cwd}, hints=${hints.userPrompts.size}u/${hints.assistantAnchors.size}a, siblings=$siblingsCount)"</ID>
     <ID>MaxLineLength:HerdrMainViewModel.kt$HerdrMainViewModel$(cachedSummary.rootPid != null || cachedSummary.foregroundPid != null || agentKind != TranscriptAgentKind.CLAUDE)</ID>
+    <ID>MaxLineLength:HerdrMainViewModel.kt$HerdrMainViewModel$.</ID>
+    <ID>MaxLineLength:HerdrMainViewModel.kt$HerdrMainViewModel$TerminalComposerReducer.pruneToLiveAddresses(_composerStatesByAddress.value, emptySet())</ID>
     <ID>MaxLineLength:HerdrMainViewModel.kt$HerdrMainViewModel$answerText = if (turn.answerText.isNotBlank() || turn.isRunning) turn.answerText else prev.answerText</ID>
     <ID>MaxLineLength:HerdrMainViewModel.kt$HerdrMainViewModel$if</ID>
     <ID>MaxLineLength:HerdrMainViewModel.kt$HerdrMainViewModel$if (it.isRunning) it.copy(isRunning = false, statusSummary = it.statusSummary.ifBlank { "已结束" }) else it</ID>
@@ -1207,11 +1236,29 @@
     <ID>MaxLineLength:HerdrMainViewModel.kt$HerdrMainViewModel$val stagedAttachmentsByAddress: StateFlow&lt;Map&lt;String, List&lt;StagedImageAttachment&gt;&gt;&gt; = _stagedAttachmentsByAddress.asStateFlow()</ID>
     <ID>MaxLineLength:HerdrMainViewModel.kt$HerdrMainViewModel$val transcriptStatesByAddress: StateFlow&lt;Map&lt;String, TerminalTranscriptUiState&gt;&gt; = _transcriptStatesByAddress.asStateFlow()</ID>
     <ID>MaxLineLength:HerdrMainViewModel.kt$HerdrMainViewModel$windowBytes = if (isInitialTail) INITIAL_FIRST_PAINT_WINDOW_BYTES else RemoteTranscriptSidecar.DEFAULT_WINDOW_BYTES</ID>
+    <ID>MaxLineLength:HerdrMainViewModelRaceGuardsTest.kt$HerdrMainViewModelRaceGuardsTest.StubConnectionController$override suspend fun sendMessageToTerminal(address: String, message: String): Result&lt;Unit&gt;</ID>
+    <ID>MaxLineLength:HerdrMainViewModelRaceGuardsTest.kt$HerdrMainViewModelRaceGuardsTest.StubConnectionController$private</ID>
+    <ID>MaxLineLength:HerdrMainViewModelRaceGuardsTest.kt$HerdrMainViewModelRaceGuardsTest.StubConnectionController$private val onConnect: suspend (ConnectionProfile, MutableStateFlow&lt;ConnectionState&gt;) -&gt; Result&lt;Unit&gt; = { _, _ -&gt; Result.success(Unit) }</ID>
+    <ID>MaxLineLength:HerdrMainViewModelRaceGuardsTest.kt$HerdrMainViewModelRaceGuardsTest.StubConnectionController$serverStatus = HcServerStatus(version = "1.0", liveTerminals = _terminals.value.size, finishedTerminals = 0)</ID>
+    <ID>MaxLineLength:HerdrMainViewModelSecurityTest.kt$HerdrMainViewModelSecurityTest.CountingConnectionController$override suspend fun sendMessageToTerminal(address: String, message: String): Result&lt;Unit&gt;</ID>
+    <ID>MaxLineLength:HerdrMainViewModelSecurityTest.kt$HerdrMainViewModelSecurityTest.CountingConnectionController$override val machines: StateFlow&lt;List&lt;MachineSummary&gt;&gt; = MutableStateFlow&lt;List&lt;MachineSummary&gt;&gt;(emptyList()).asStateFlow()</ID>
+    <ID>MaxLineLength:HerdrMainViewModelSecurityTest.kt$HerdrMainViewModelSecurityTest.CountingConnectionController$override val terminals: StateFlow&lt;List&lt;TerminalSummary&gt;&gt; = MutableStateFlow&lt;List&lt;TerminalSummary&gt;&gt;(emptyList()).asStateFlow()</ID>
+    <ID>MaxLineLength:HerdrSecretStoreTest.kt$HerdrSecretStoreTest$.</ID>
+    <ID>MaxLineLength:HerdrSecretStoreTest.kt$HerdrSecretStoreTest.InMemorySharedPreferences$override fun registerOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?)</ID>
+    <ID>MaxLineLength:HerdrSecretStoreTest.kt$HerdrSecretStoreTest.InMemorySharedPreferences$override fun unregisterOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?)</ID>
+    <ID>MaxLineLength:HerdrSecretStoreTest.kt$HerdrSecretStoreTest.InMemorySharedPreferences.&lt;no name provided&gt;$override fun putStringSet(key: String?, values: MutableSet&lt;String&gt;?)</ID>
     <ID>MaxLineLength:HerdrTheme.kt$HerdrThemePreset$*</ID>
     <ID>MaxLineLength:HerdrTheme.kt$HerdrType$val</ID>
+    <ID>MaxLineLength:HerdrThemeContrastTest.kt$HerdrThemeContrastTest$"custom cool mist light" to (HerdrThemePreset.ALABASTER_LIGHT to HerdrThemeTriad(canvasHex = "#EEF2F6", accentHex = "#1D4ED8", secondaryHex = "#166534"))</ID>
+    <ID>MaxLineLength:HerdrThemeContrastTest.kt$HerdrThemeContrastTest$"custom dark forest" to (HerdrThemePreset.LINEAR_OBSIDIAN to HerdrThemeTriad(canvasHex = "#161B1E", accentHex = "#34D399", secondaryHex = "#38BDF8"))</ID>
+    <ID>MaxLineLength:HerdrThemeContrastTest.kt$HerdrThemeContrastTest$"custom mint paper light" to (HerdrThemePreset.SOLARIZED_WARM to HerdrThemeTriad(canvasHex = "#EDF3EE", accentHex = "#0D665F", secondaryHex = "#166534"))</ID>
+    <ID>MaxLineLength:HerdrThemeContrastTest.kt$HerdrThemeContrastTest$"custom warm charcoal" to (HerdrThemePreset.CATPPUCCIN_MOCHA to HerdrThemeTriad(canvasHex = "#1C1917", accentHex = "#FB923C", secondaryHex = "#E5B266"))</ID>
     <ID>MaxLineLength:MarkdownDocumentComposable.kt$CodeSyntaxHighlighter$if</ID>
     <ID>MaxLineLength:MarkdownDocumentComposable.kt$CodeSyntaxHighlighter$line.startsWith("+++ ") || line.startsWith("--- ") || line.startsWith("diff ") || line.startsWith("index ")</ID>
-    <ID>MaxLineLength:MarkdownDocumentComposable.kt$appendInlineMarkdown(builder, text, labelStart, labelEnd, codeBg, codeFg, linkFg, strikeFg, depth + 1)</ID>
+    <ID>MaxLineLength:MarkdownDocumentComposable.kt$appendInlineMarkdown(builder, text, i + 1, close, codeBg, codeFg, linkFg, strikeFg, depth + 1, onLinkClick)</ID>
+    <ID>MaxLineLength:MarkdownDocumentComposable.kt$appendInlineMarkdown(builder, text, i + 2, close, codeBg, codeFg, linkFg, strikeFg, depth + 1, onLinkClick)</ID>
+    <ID>MaxLineLength:MarkdownDocumentComposable.kt$appendInlineMarkdown(builder, text, i + 3, close, codeBg, codeFg, linkFg, strikeFg, depth + 1, onLinkClick)</ID>
+    <ID>MaxLineLength:MarkdownDocumentComposable.kt$appendInlineMarkdown(builder, text, labelStart, labelEnd, codeBg, codeFg, linkFg, strikeFg, depth + 1, onLinkClick)</ID>
     <ID>MaxLineLength:MarkdownDocumentComposable.kt$drawRect(palette.diffAddBg, topLeft = Offset(0f, top), size = Size(size.width, bottom - top))</ID>
     <ID>MaxLineLength:MarkdownDocumentComposable.kt$drawRect(palette.diffDelBg, topLeft = Offset(0f, top), size = Size(size.width, bottom - top))</ID>
     <ID>MaxLineLength:MarkdownDocumentComposable.kt$style = HerdrType.Heading.copy(fontSize = 15.5.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold)</ID>
@@ -1271,15 +1318,13 @@
     <ID>MaxLineLength:StructuredTerminalReader.kt$StructuredTerminalReader$val firstTrim = if (firstStyled.indent == 0) firstStyled.text else firstStyled.text.substring(firstStyled.indent)</ID>
     <ID>MaxLineLength:StructuredTerminalReader.kt$StructuredTerminalReader$val menuStart = tail.indexOfFirst { menuOptionRegex.matches(it) &amp;&amp; menuOptionRegex.find(it)?.groupValues?.get(1) == "1" }</ID>
     <ID>MaxLineLength:StructuredTerminalReader.kt$StructuredTerminalReader$val pathContinuation = prev != null &amp;&amp; (prev.endsWith("/") || prev.endsWith("\\") || styled.indent &gt;= 12)</ID>
-    <ID>MaxLineLength:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$("Model unavailable" in line &amp;&amp; AntigravityTranscriptSpec.modelRetryStatusRegex.matches(line))</ID>
-    <ID>MaxLineLength:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$(("esc to interrupt" in line || "Esc to interrupt" in line) &amp;&amp; CodexTranscriptSpec.liveStatusIndicatorRegex.matches(line))</ID>
     <ID>MaxLineLength:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$((c0 == '✔' || c0 == '✓' || c0 == '✗' || c0 == '✘') &amp;&amp; CodexTranscriptSpec.approvalAuditRegex.matches(line))</ID>
     <ID>MaxLineLength:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$((styles[next].isDim &amp;&amp; styles[next].isItalic) || isFollowedByCodexCellInSameTurn(next))</ID>
     <ID>MaxLineLength:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$(codexPromptRegex.matches(line) &amp;&amp; !CodexTranscriptSpec.composerPlaceholderRegex.matches(line.trim()))</ID>
-    <ID>MaxLineLength:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$(indent &gt;= 4 || styles[i].isDim || (indent == 0 &amp;&amp; !fenceRegex.matches(line) &amp;&amp; !isTableLine(line)))</ID>
-    <ID>MaxLineLength:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$(line.contains("Model unavailable", ignoreCase = true) &amp;&amp; AntigravityTranscriptSpec.modelRetryStatusRegex.matches(line))</ID>
-    <ID>MaxLineLength:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$(line.contains("esc to interrupt", ignoreCase = true) &amp;&amp; CodexTranscriptSpec.liveStatusIndicatorRegex.matches(line))</ID>
+    <ID>MaxLineLength:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$(indent &gt;= 4 || styles[i].isDim || (indent == 0 &amp;&amp; !fenceRegex.matches(line) &amp;&amp; !lineIsTable[i]))</ID>
+    <ID>MaxLineLength:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$(line.length &gt;= 16 &amp;&amp; line.contains("esc to interrupt", ignoreCase = true) &amp;&amp; CodexTranscriptSpec.liveStatusIndicatorRegex.matches(line))</ID>
     <ID>MaxLineLength:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$(lineIsToolChild[next] &amp;&amp; !CodexTranscriptSpec.threadRecapHeadRegex.matches(nextLine))</ID>
+    <ID>MaxLineLength:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$(startsWithModelUnavailable(line, ind, c0) &amp;&amp; AntigravityTranscriptSpec.modelRetryStatusRegex.matches(line))</ID>
     <ID>MaxLineLength:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$// 4+ space indented lines or dim SGR lines after an activity header always belong to that activity cell.</ID>
     <ID>MaxLineLength:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$// In Antigravity (`agy`), slash commands (`&gt; /artifact`, `&gt; /agents`) are immediately followed by ` ⎿ &lt;outcome&gt;`</ID>
     <ID>MaxLineLength:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$// In Pi, `Error: Connection error.` may be followed after a blank line by `Aborted after N retry attempts`.</ID>
@@ -1338,6 +1383,13 @@
     <ID>MaxLineLength:StructuredTerminalReaderTest.kt$StructuredTerminalReaderTest$sb.appendLine(" 1025 + if (c0 == '●' &amp;&amp; AntigravityTranscriptSpec.isActionRow(line, ind)) return true")</ID>
     <ID>MaxLineLength:StructuredTerminalReaderTest.kt$StructuredTerminalReaderTest$sb.appendLine(" I need to inspect the lexical dispatch tree and verify that long prose lines do not trigger regex backtracking across the 1500-line scrollback buffer.")</ID>
     <ID>MaxLineLength:StructuredTerminalReaderTest.kt$StructuredTerminalReaderTest$sb.appendLine(" [worker-$lineNo] Executing lexical dispatch verification pass #$lineNo with long path D:/luoyu/Documents/Code/HerdrAndroid/app/src/main/java/dev/herdr/android/ui/terminal/StructuredTerminalReader.kt:$lineNo")</ID>
+    <ID>MaxLineLength:TerminalComposerStateMachine.kt$TerminalComposerReducer$val</ID>
+    <ID>MaxLineLength:TerminalComposerStateMachineTest.kt$TerminalComposerStateMachineTest$val summary = TerminalSummary(address = addr, name = "worker", state = "live", agentStatus = AgentStateWord.DONE, turn = 3)</ID>
+    <ID>MaxLineLength:TerminalComposerStateMachineTest.kt$TerminalComposerStateMachineTest$val summary = TerminalSummary(address = addr, name = "worker", state = "live", agentStatus = AgentStateWord.WORKING, turn = 5)</ID>
+    <ID>MaxLineLength:TerminalComposerStateMachineTest.kt$TerminalComposerStateMachineTest$val t1 = TerminalSummary(address = "t1", name = "keep", state = "live", agentStatus = AgentStateWord.WORKING, turn = 1)</ID>
+    <ID>MaxLineLength:TerminalComposerStateMachineTest.kt$TerminalComposerStateMachineTest$val t2 = TerminalSummary(address = "t2", name = "gone", state = "live", agentStatus = AgentStateWord.WORKING, turn = 1)</ID>
+    <ID>MaxLineLength:TerminalComposerStateMachineTest.kt$TerminalComposerStateMachineTest.FakeController$override suspend fun sendMessageToTerminal(address: String, message: String): Result&lt;Unit&gt;</ID>
+    <ID>MaxLineLength:TerminalComposerStateMachineTest.kt$TerminalComposerStateMachineTest.FakeController$serverStatus = HcServerStatus(version = "1.0", liveTerminals = _terminals.value.size, finishedTerminals = 0)</ID>
     <ID>MaxLineLength:TranscriptSessionAssembler.kt$TranscriptSessionAssembler$"${lastEv.lineByteOffset}:${lastEv.markdownContent.length}:${lastEv.thinking.length}:${lastEv.toolCalls.size}:${lastEv.status.orEmpty()}"</ID>
     <ID>MaxLineLength:TranscriptSessionAssembler.kt$TranscriptSessionAssembler$"${lastStep?.thinking?.length ?: 0}|${sec.model.orEmpty()}|${sec.inputTokens}|${sec.outputTokens}|$matchedErrorsHash"</ID>
     <ID>MaxLineLength:TranscriptSessionAssembler.kt$TranscriptSessionAssembler$"edit_file", "replace_file_content", "multi_replace_file_content", "edit", "multiedit", "apply_patch" -&gt; "编辑"</ID>
@@ -1350,20 +1402,28 @@
     <ID>MaxLineLength:TranscriptSessionAssembler.kt$TranscriptSessionAssembler$val cleanEntries = blk.entries.map { e -&gt; if (e.isRunning) e.copy(isRunning = false) else e }</ID>
     <ID>MaxLineLength:TranscriptSessionAssembler.kt$TranscriptSessionAssembler$val snapKey = "$sessionIdKey|${transcriptState.headOffset}|${transcriptState.tailOffset}|${evs.size}|$isLatestRunning|${transcriptState.activeModel.orEmpty()}|$tailSummary"</ID>
     <ID>MaxLineLength:TranscriptSessionAssemblerTest.kt$TranscriptSessionAssemblerTest$TranscriptRawEvent.AssistantStep(lineByteOffset = 1200L, stepIndex = 11, status = "DONE", markdownContent = "已处理")</ID>
+    <ID>MaxLineLength:TranscriptSessionAssemblerTest.kt$TranscriptSessionAssemblerTest$assertEquals("300#a:${"fallback".hashCode()}", TranscriptSessionAssembler.transcriptEventDedupKey(stepUnindexed))</ID>
     <ID>MaxLineLength:TranscriptSessionAssemblerTest.kt$TranscriptSessionAssemblerTest$assertTrue("File pill with line hint expected in: $rendered", rendered.contains("RemoteTranscriptSidecar.kt:179"))</ID>
     <ID>MaxLineLength:TranscriptSessionAssemblerTest.kt$TranscriptSessionAssemblerTest$val (_, turns3) = TranscriptSessionAssembler.assembleIncremental(stateShifted, isLatestRunning = false, cache = cache)</ID>
     <ID>MaxLineLength:TranscriptSessionAssemblerTest.kt$TranscriptSessionAssemblerTest$val a0 = TranscriptRawEvent.AssistantStep(lineByteOffset = 100L, stepIndex = 1, status = "DONE", markdownContent = "历史结果")</ID>
-    <ID>MaxLineLength:TranscriptSessionAssemblerTest.kt$TranscriptSessionAssemblerTest$val input = "已改造为 **SSHJ `SFTPClient` + Kotlin 本地解析**，详见 [RemoteTranscriptSidecar.kt](file:///D:/Code/RemoteTranscriptSidecar.kt#L179)。"</ID>
+    <ID>MaxLineLength:TranscriptSessionAssemblerTest.kt$TranscriptSessionAssemblerTest$val input = "已改造为 **SSHJ `SFTPClient` + Kotlin 本地解析**，详见 [RemoteTranscriptSidecar.kt](file:///D:/Code/RemoteTranscriptSidecar.kt#L179) 与 [WCAG](https://www.w3.org/TR/WCAG22/)。"</ID>
+    <ID>MaxLineLength:TranscriptSessionAssemblerTest.kt$TranscriptSessionAssemblerTest$val out = buildRichMarkdownAnnotatedString(input, codeBg, codeFg, linkFg, strikeFg, onLinkClick = { clicked.add(it) })</ID>
+    <ID>MaxLineLength:TranscriptSessionAssemblerTest.kt$TranscriptSessionAssemblerTest$val stepIndexed = TranscriptRawEvent.AssistantStep(lineByteOffset = 200L, stepIndex = 7, markdownContent = "world")</ID>
+    <ID>MaxLineLength:TranscriptSessionAssemblerTest.kt$TranscriptSessionAssemblerTest$val stepUnindexed = TranscriptRawEvent.AssistantStep(lineByteOffset = 300L, stepIndex = null, markdownContent = "fallback")</ID>
     <ID>MaxLineLength:TranscriptSessionAssemblerTest.kt$TranscriptSessionAssemblerTest$val toolGroup = fused.turns.single().responseBlocks.filterIsInstance&lt;TerminalSemanticBlock.ToolGroupBlock&gt;().single()</ID>
+    <ID>MaxLineLength:WorkbenchPerformanceTest.kt$WorkbenchPerformanceTest$val syncCollapsed = buildRenderedUnifiedDiff(largeDiff, expanded = false, palette = palette, gutterDefaultFg = gutterFg)</ID>
+    <ID>NestedBlockDepth:AgentWorkbenchPane.kt$internal fun computeTurnStartItemIndices( hasCwdHeader: Boolean, hasLoadEarlierBanner: Boolean, hasSessionHeader: Boolean, turns: List&lt;ConversationTurn&gt;, slicedByTurnKey: Map&lt;String, List&lt;RenderedResponseSlice&gt;&gt;, collapsedTurnKeys: Set&lt;String&gt;, hasLiveWorkingActivity: Boolean, hasPendingReceiptItem: Boolean, queuedPromptCount: Int ): Pair&lt;Map&lt;String, Int&gt;, Int&gt;</ID>
     <ID>NestedBlockDepth:AgyInteractiveParser.kt$AgyInteractiveParser$private fun detectSlashModal(rawLines: List&lt;AgyRawStyledLine&gt;, composerInfo: ComposerInfo): AgySlashModalState?</ID>
     <ID>NestedBlockDepth:AgyInteractiveParser.kt$AgyInteractiveParser$private fun extractComposerInfo(rawLines: List&lt;AgyRawStyledLine&gt;): ComposerInfo</ID>
     <ID>NestedBlockDepth:AgyInteractiveParser.kt$AgyInteractiveParser$private fun extractFooterMeta(rawLines: List&lt;AgyRawStyledLine&gt;): FooterMeta</ID>
-    <ID>NestedBlockDepth:AppUpdateManager.kt$AppUpdateManager$private fun downloadFromSingleUrl( initialUrl: String, expectedSizeBytes: Long, tempFile: File, onProgress: (Int) -&gt; Unit )</ID>
+    <ID>NestedBlockDepth:AppUpdateManager.kt$AppUpdateManager$internal fun downloadFromSingleUrl( initialUrl: String, expectedSizeBytes: Long, expectedSha256: String? = null, tempFile: File, onProgress: (Int) -&gt; Unit, openConnection: (URL) -&gt; HttpURLConnection = { it.openConnection() as HttpURLConnection } )</ID>
+    <ID>NestedBlockDepth:AppUpdateManager.kt$AppUpdateManager$internal fun fetchExpectedSha256( checksumsUrl: String, assetName: String, openConnection: (URL) -&gt; HttpURLConnection = { it.openConnection() as HttpURLConnection } ): String</ID>
+    <ID>NestedBlockDepth:AppUpdateManager.kt$AppUpdateManager$internal fun parseReleaseJson(jsonText: String): ReleaseUpdateInfo</ID>
     <ID>NestedBlockDepth:BtwRichContentParser.kt$BtwRichContentParser$fun parse(answerText: String): List&lt;BtwContentSegment&gt;</ID>
     <ID>NestedBlockDepth:BtwRichContentParser.kt$BtwRichContentParser$private fun consumeBoxTable(lines: List&lt;String&gt;, startIdx: Int): Pair&lt;BtwContentSegment, Int&gt;</ID>
-    <ID>NestedBlockDepth:HerdrMainViewModel.kt$HerdrMainViewModel$fun initializeFromContext(context: Context, intent: Intent?)</ID>
+    <ID>NestedBlockDepth:HerdrMainViewModel.kt$HerdrMainViewModel$internal fun initializeFromContext( context: Context, launchExtras: LaunchIntentExtras?, allowDebugIntentOverrides: Boolean = BuildConfig.DEBUG, runUpdateCheck: Boolean = true )</ID>
     <ID>NestedBlockDepth:MarkdownDocumentComposable.kt$internal fun parseUnifiedDiffLines(diffText: String): List&lt;ParsedDiffLine&gt;</ID>
-    <ID>NestedBlockDepth:MarkdownDocumentComposable.kt$private fun appendInlineMarkdown( builder: AnnotatedString.Builder, text: String, start: Int, end: Int, codeBg: Color, codeFg: Color, linkFg: Color, strikeFg: Color, depth: Int )</ID>
+    <ID>NestedBlockDepth:MarkdownDocumentComposable.kt$private fun appendInlineMarkdown( builder: AnnotatedString.Builder, text: String, start: Int, end: Int, codeBg: Color, codeFg: Color, linkFg: Color, strikeFg: Color, depth: Int, onLinkClick: ((String) -&gt; Unit)? )</ID>
     <ID>NestedBlockDepth:MarkdownDocumentComposable.kt$private fun parseMarkdownLink(text: String, openBracket: Int, limit: Int): ParsedInlineLink?</ID>
     <ID>NestedBlockDepth:MarkdownRichModels.kt$MarkdownDocumentParser$fun parse(rawMarkdown: String): List&lt;MarkdownBlockNode&gt;</ID>
     <ID>NestedBlockDepth:StructuredTerminalReader.kt$StructuredTerminalReader$fun extractLocateHints( rawScreen: String?, summary: TerminalSummary?, claimedPaths: Set&lt;String&gt; = emptySet() ): TranscriptLocateHints</ID>
@@ -1386,6 +1446,7 @@
     <ID>NestedBlockDepth:TranscriptSessionAssembler.kt$TranscriptSessionAssembler$private fun assembleTurnStats( turnIndex: Int, stableId: String = "turn_$turnIndex", prompt: TerminalSemanticBlock.UserPromptBlock?, body: List&lt;TerminalSemanticBlock&gt;, isLatestRunning: Boolean, durationOverride: String?, modelLabel: String?, tokenSummaryLabel: String? ): ConversationTurn</ID>
     <ID>NestedBlockDepth:TranscriptSessionAssembler.kt$TranscriptSessionAssembler$private fun assembleWithCache( events: List&lt;TranscriptRawEvent&gt;, isLatestRunning: Boolean, initialModel: String?, sessionIdentity: String, cache: IncrementalTranscriptAssemblyCache? ): Pair&lt;List&lt;TerminalSemanticBlock&gt;, List&lt;ConversationTurn&gt;&gt;</ID>
     <ID>RethrowCaughtException:TerminalSequenceCoordinator.kt$TerminalSequenceCoordinator$throw ce</ID>
+    <ID>ReturnCount:AgentWorkbenchPane.kt$fun submitImmediate()</ID>
     <ID>ReturnCount:AgentWorkbenchPane.kt$private fun LazyListState.distanceFromBottomPx(): Int</ID>
     <ID>ReturnCount:AgyInteractiveParser.kt$AgyInteractiveParser$fun inspect(rawLines: List&lt;AgyRawStyledLine&gt;): AgyTerminalState</ID>
     <ID>ReturnCount:AgyInteractiveParser.kt$AgyInteractiveParser$private fun detectAskQuestion(rawLines: List&lt;AgyRawStyledLine&gt;): AgyAskCardState?</ID>
@@ -1418,6 +1479,7 @@
     <ID>ReturnCount:AntigravityTranscriptSpec.kt$AntigravityTranscriptSpec$fun isThoughtRow(line: String, indent: Int = line.indexOfFirst { it != ' ' }): Boolean</ID>
     <ID>ReturnCount:AppUpdateManager.kt$AppUpdateManager$internal fun buildCandidateDownloadUrls(rawUrl: String): List&lt;String&gt;</ID>
     <ID>ReturnCount:AppUpdateManager.kt$AppUpdateManager$internal fun isNewerVersion(remoteVersion: String, currentVersion: String): Boolean</ID>
+    <ID>ReturnCount:AppUpdateManager.kt$AppUpdateManager$internal fun parseSha256ForAsset(checksumsText: String, assetName: String): String?</ID>
     <ID>ReturnCount:BtwRichContentParser.kt$BtwRichContentParser$private fun consumeBoxTable(lines: List&lt;String&gt;, startIdx: Int): Pair&lt;BtwContentSegment, Int&gt;</ID>
     <ID>ReturnCount:BtwRichContentParser.kt$BtwRichContentParser$private fun isAgyPipeTableStart(lines: List&lt;String&gt;, idx: Int): Boolean</ID>
     <ID>ReturnCount:BtwRichContentParser.kt$BtwRichContentParser$private fun isCodexSpacedTableStart(lines: List&lt;String&gt;, idx: Int): Boolean</ID>
@@ -1430,12 +1492,15 @@
     <ID>ReturnCount:HerdrMainViewModel.kt$HerdrMainViewModel$fun loadTranscriptStepOutput(address: String, stepIndex: Int)</ID>
     <ID>ReturnCount:HerdrMainViewModel.kt$HerdrMainViewModel$fun navigateBack(): Boolean</ID>
     <ID>ReturnCount:HerdrMainViewModel.kt$HerdrMainViewModel$fun runAgySlashCommand(commandText: String, expectModal: AgySlashModalKind?)</ID>
+    <ID>ReturnCount:HerdrMainViewModel.kt$HerdrMainViewModel$fun sendTerminalLine(line: String, asRawBytes: Boolean = false)</ID>
     <ID>ReturnCount:HerdrMainViewModel.kt$HerdrMainViewModel$fun sendTerminalSubmission(text: String, isAgentTui: Boolean, submitWithEnter: Boolean = true)</ID>
+    <ID>ReturnCount:HerdrMainViewModel.kt$HerdrMainViewModel$fun syncLiveAgentStatus(address: String, liveStatus: AgentStateWord, currentTurn: Int)</ID>
     <ID>ReturnCount:HerdrMainViewModel.kt$HerdrMainViewModel$fun syncTerminalTranscript( address: String, dialectHint: TerminalDialect? = null, forceRelocate: Boolean = false )</ID>
     <ID>ReturnCount:HerdrMainViewModel.kt$HerdrMainViewModel$private fun findLatestModel(events: List&lt;TranscriptRawEvent&gt;): String?</ID>
     <ID>ReturnCount:HerdrMainViewModel.kt$HerdrMainViewModel$private fun maybeScheduleQueueDispatch(address: String, status: AgentStateWord, currentTurn: Int)</ID>
     <ID>ReturnCount:HerdrMainViewModel.kt$HerdrMainViewModel$private fun mergeTranscriptEvents( base: List&lt;TranscriptRawEvent&gt;, added: List&lt;TranscriptRawEvent&gt; ): List&lt;TranscriptRawEvent&gt;</ID>
     <ID>ReturnCount:HerdrMainViewModel.kt$HerdrMainViewModel$private suspend fun syncTerminalTranscriptOnce( address: String, agentKind: TranscriptAgentKind, forceRelocate: Boolean )</ID>
+    <ID>ReturnCount:HerdrSecretStore.kt$HerdrSecretStore$private fun readSecret(key: String): String</ID>
     <ID>ReturnCount:HerdrTheme.kt$fun parseHexColorOrNull(rawHex: String?): Color?</ID>
     <ID>ReturnCount:MarkdownDocumentComposable.kt$CodeSyntaxHighlighter$private fun looksLikeDiff(norm: String, code: String): Boolean</ID>
     <ID>ReturnCount:MarkdownDocumentComposable.kt$CodeSyntaxHighlighter$private fun scanStringEnd(s: String, start: Int, quote: Char): Int</ID>
@@ -1478,11 +1543,13 @@
     <ID>ReturnCount:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$private fun isCodexOrphanToolStart(): Boolean</ID>
     <ID>ReturnCount:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$private fun isCodexReasoningCellStart(idx: Int): Boolean</ID>
     <ID>ReturnCount:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$private fun isCodexSpacedTableStart(idx: Int): Boolean</ID>
-    <ID>ReturnCount:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$private fun isDiffLine(line: String): Boolean</ID>
     <ID>ReturnCount:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$private fun isIndentedCodeIdx(idx: Int): Boolean</ID>
     <ID>ReturnCount:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$private fun isJsonStart(trimmed: String): Boolean</ID>
     <ID>ReturnCount:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$private fun isPromptBoundaryIdx(idx: Int): Boolean</ID>
-    <ID>ReturnCount:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$private fun isTableLine(line: String): Boolean</ID>
+    <ID>ReturnCount:TerminalComposerStateMachine.kt$TerminalComposerReducer$fun beginQueuedDispatch( states: Map&lt;String, TerminalComposerState&gt;, address: String, itemId: String ): Pair&lt;Map&lt;String, TerminalComposerState&gt;, QueuedPromptItem?&gt;</ID>
+    <ID>ReturnCount:TerminalComposerStateMachine.kt$TerminalComposerReducer$fun editQueuedItem( states: Map&lt;String, TerminalComposerState&gt;, address: String, itemId: String, currentTurn: Int, isAgentTui: Boolean = true, nowMs: Long = System.currentTimeMillis() ): Pair&lt;Map&lt;String, TerminalComposerState&gt;, Boolean&gt;</ID>
+    <ID>ReturnCount:TerminalComposerStateMachine.kt$TerminalComposerReducer$fun enqueueFromComposer( states: Map&lt;String, TerminalComposerState&gt;, address: String, text: String, isAgentTui: Boolean, mode: QueuedDispatchMode, currentTurn: Int, nowMs: Long = System.currentTimeMillis() ): Pair&lt;Map&lt;String, TerminalComposerState&gt;, QueuedPromptItem?&gt;</ID>
+    <ID>ReturnCount:TerminalComposerStateMachine.kt$TerminalComposerReducer$fun removeQueuedItem( states: Map&lt;String, TerminalComposerState&gt;, address: String, itemId: String ): Map&lt;String, TerminalComposerState&gt;</ID>
     <ID>ReturnCount:TerminalSequenceCoordinator.kt$TerminalSequenceCoordinator$private suspend fun recoverAndReanchor( address: String, label: String, stepIndex: Int, totalSteps: Int, op: SequenceOperation, sentBeforeDrop: Boolean ): Result&lt;TerminalSession&gt;</ID>
     <ID>ReturnCount:TerminalSequenceCoordinator.kt$TerminalSequenceCoordinator$suspend fun executeSuspending( address: String, label: String, operations: List&lt;SequenceOperation&gt; ): Result&lt;Unit&gt;</ID>
     <ID>ReturnCount:TranscriptSessionAssembler.kt$TranscriptSessionAssembler$fun assembleIncremental( transcriptState: TerminalTranscriptUiState?, isLatestRunning: Boolean, cache: IncrementalTranscriptAssemblyCache ): Pair&lt;List&lt;TerminalSemanticBlock&gt;, List&lt;ConversationTurn&gt;&gt;</ID>
@@ -1490,16 +1557,20 @@
     <ID>ReturnCount:TranscriptSessionAssembler.kt$TranscriptSessionAssembler$private fun formatDurationBetween(startIso: String?, endIso: String?): String?</ID>
     <ID>ReturnCount:TranscriptSessionAssembler.kt$TranscriptSessionAssembler$private fun parseIsoEpochSeconds(iso: String?): Long?</ID>
     <ID>ReturnCount:TranscriptSessionAssembler.kt$TranscriptSessionAssembler$private fun promptsMatch(sidePrompt: String?, livePrompt: String): Boolean</ID>
-    <ID>ThrowsCount:AppUpdateManager.kt$AppUpdateManager$private fun downloadFromSingleUrl( initialUrl: String, expectedSizeBytes: Long, tempFile: File, onProgress: (Int) -&gt; Unit )</ID>
+    <ID>ThrowsCount:AppUpdateManager.kt$AppUpdateManager$internal fun downloadFromSingleUrl( initialUrl: String, expectedSizeBytes: Long, expectedSha256: String? = null, tempFile: File, onProgress: (Int) -&gt; Unit, openConnection: (URL) -&gt; HttpURLConnection = { it.openConnection() as HttpURLConnection } )</ID>
+    <ID>ThrowsCount:AppUpdateManager.kt$AppUpdateManager$internal fun fetchExpectedSha256( checksumsUrl: String, assetName: String, openConnection: (URL) -&gt; HttpURLConnection = { it.openConnection() as HttpURLConnection } ): String</ID>
+    <ID>ThrowsCount:AppUpdateManager.kt$AppUpdateManager$internal fun verifyApkIdentity(installed: ApkIdentity, candidate: ApkIdentity)</ID>
     <ID>TooGenericExceptionCaught:AppUpdateManager.kt$AppUpdateManager$e: Throwable</ID>
     <ID>TooGenericExceptionCaught:HerdrKeepAliveService.kt$HerdrKeepAliveService$t: Throwable</ID>
     <ID>TooGenericExceptionCaught:HerdrKeepAliveService.kt$HerdrKeepAliveService.Companion$t: Throwable</ID>
     <ID>TooGenericExceptionCaught:HerdrMainViewModel.kt$HerdrMainViewModel$e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:HerdrSecretStore.kt$AndroidKeystoreAesGcmCipher$error: Throwable</ID>
     <ID>TooManyFunctions:AgentWorkbenchPane.kt$dev.herdr.android.ui.workbench.AgentWorkbenchPane.kt</ID>
     <ID>TooManyFunctions:AgyInteractiveParser.kt$AgyInteractiveParser</ID>
     <ID>TooManyFunctions:AgySequencePlanner.kt$AgySequencePlanner</ID>
     <ID>TooManyFunctions:AnsiTerminalParser.kt$AnsiTerminalParser</ID>
     <ID>TooManyFunctions:AntigravityTranscriptSpec.kt$AntigravityTranscriptSpec</ID>
+    <ID>TooManyFunctions:AppUpdateManager.kt$AppUpdateManager</ID>
     <ID>TooManyFunctions:BtwRichContentParser.kt$BtwRichContentParser</ID>
     <ID>TooManyFunctions:HerdrAppScreen.kt$dev.herdr.android.ui.HerdrAppScreen.kt</ID>
     <ID>TooManyFunctions:HerdrComponents.kt$dev.herdr.android.ui.components.HerdrComponents.kt</ID>
@@ -1509,25 +1580,23 @@
     <ID>TooManyFunctions:MarkdownDocumentComposable.kt$dev.herdr.android.ui.workbench.MarkdownDocumentComposable.kt</ID>
     <ID>TooManyFunctions:StructuredTerminalReader.kt$StructuredTerminalReader</ID>
     <ID>TooManyFunctions:StructuredTerminalReader.kt$StructuredTerminalReader$BlockParser</ID>
+    <ID>TooManyFunctions:TerminalComposerStateMachine.kt$TerminalComposerReducer</ID>
     <ID>TooManyFunctions:TranscriptSessionAssembler.kt$TranscriptSessionAssembler</ID>
     <ID>UnusedParameter:AgentWorkbenchPane.kt$mobilePtyTargetCols: Int</ID>
     <ID>UnusedParameter:AnsiTerminalParser.kt$AnsiTerminalParser$mobileReflow: Boolean = false</ID>
     <ID>UnusedParameter:HerdrIcons.kt$HerdrIcons$strokeWidth: Float = 1.8f</ID>
     <ID>UnusedParameter:TranscriptSessionAssembler.kt$TranscriptSessionAssembler$agentKind: TranscriptAgentKind</ID>
-    <ID>UnusedPrivateMember:StructuredTerminalReader.kt$StructuredTerminalReader$private fun cleanLines(raw: String, dialect: TerminalDialect): List&lt;String&gt;</ID>
-    <ID>UnusedPrivateMember:StructuredTerminalReader.kt$StructuredTerminalReader.BlockParser$private fun isDiffLine(line: String): Boolean</ID>
-    <ID>UnusedPrivateProperty:AgyInteractiveParser.kt$AgyInteractiveParser$private val tabActiveSegmentRegex = Regex("(?:\\[([^\\]]+)]|\\(([^)]+)\\)|●\\s*(\\S[^·|]{1,24}))")</ID>
-    <ID>UnusedPrivateProperty:StructuredTerminalReader.kt$StructuredTerminalReader$private val boxCornerOrCrossRegex = Regex("[┌┬┐├┼┤└┴┘╞╪╡╘╧╛╒╤╕╔╦╗╠╬╣╚╩╝]")</ID>
-    <ID>UnusedPrivateProperty:StructuredTerminalReader.kt$StructuredTerminalReader$private val codexLeadProseRegex = Regex("^•\\s+(.+)$")</ID>
-    <ID>UnusedPrivateProperty:StructuredTerminalReader.kt$StructuredTerminalReader$private val controlCharRegex = Regex("[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]")</ID>
-    <ID>UnusedPrivateProperty:StructuredTerminalReader.kt$StructuredTerminalReader$private val csiRegex = Regex("\u001B\\[[0-9;:?&lt;=&gt;!]*[ -/]*[@-~]")</ID>
-    <ID>UnusedPrivateProperty:TranscriptSessionAssembler.kt$TranscriptSessionAssembler$private val unusedLegacyOrderedMarkerRegex = orderedMarkerRegex</ID>
+    <ID>UnusedPrivateMember:StructuredTerminalReader.kt$StructuredTerminalReader$private fun hasBoxDrawingCornerOrCross(s: String): Boolean</ID>
+    <ID>UnusedPrivateProperty:StructuredTerminalReader.kt$StructuredTerminalReader$private val markdownTableRegex = Regex("^\\s*\\|.*\\|\\s*$")</ID>
+    <ID>UnusedPrivateProperty:TranscriptSessionAssembler.kt$TranscriptSessionAssembler$private val orderedMarkerRegex = Regex("^\\d+\\.$")</ID>
     <ID>UseCheckOrError:ImageUploadPreparer.kt$ImageUploadPreparer$throw IllegalStateException("原图超过 32 MB 内存保护上限")</ID>
     <ID>UseCheckOrError:ImageUploadPreparer.kt$ImageUploadPreparer$throw IllegalStateException("图片压缩后仍超过 HC 8 MB 上限 (${encoded.size} bytes)")</ID>
     <ID>UseCheckOrError:ImageUploadPreparer.kt$ImageUploadPreparer$throw IllegalStateException("图片解码失败")</ID>
     <ID>UseCheckOrError:ImageUploadPreparer.kt$ImageUploadPreparer$throw IllegalStateException("所选图片内容为空")</ID>
     <ID>UseCheckOrError:ImageUploadPreparer.kt$ImageUploadPreparer$throw IllegalStateException("无法解码图片格式 (${mime.ifBlank { "unknown" }})")</ID>
     <ID>UseCheckOrError:ImageUploadPreparer.kt$ImageUploadPreparer$throw IllegalStateException("无法读取所选图片文件")</ID>
+    <ID>UseRequire:HerdrSecretStore.kt$AndroidKeystoreAesGcmCipher$throw IllegalArgumentException("无效的加密凭据格式")</ID>
+    <ID>UseRequire:HerdrSecretStore.kt$AndroidKeystoreAesGcmCipher$throw IllegalArgumentException("无效的加密凭据载荷")</ID>
     <ID>WildcardImport:TranscriptSessionAssemblerTest.kt$import org.junit.Assert.*</ID>
   </CurrentIssues>
 </SmellBaseline>
